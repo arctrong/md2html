@@ -399,16 +399,21 @@ class BackReferencesPluginTest(unittest.TestCase):
     def test_first_run_with_cache_enabled_creates_cache_file(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
                       .replace('\\', '/'))
+        # `ref_b` comes before `ref_a` in the document list: the cache must list records sorted
+        # by input path. `ref_b` uses backslash paths: the cache must have forward slashes
+        # (argument-file parsing already converts them; this checks the outcome).
         arg_file_str = (
             '{"documents": ['
             '  {"input": "def.txt", "output": "def.html"},'
-            '  {"input": "ref.txt", "output": "ref.html"}'
+            '  {"input": "pages\\\\ref_b.txt", "output": "pages\\\\ref_b.html"},'
+            '  {"input": "pages/ref_a.txt", "output": "pages/ref_a.html"}'
             '], "plugins": {"back-references": {'
             '"cache": "' + cache_file + '"'
             '}}}')
         plugin, _, _, _ = _simulate_build(arg_file_str, [
-            (0, '<!--refdef foo Foo display-->'),
-            (1, 'See <!--ref foo-->.'),
+            (0, '<!--refdef foo Foo display--> <!--refdef bar Bar display-->'),
+            (1, 'See <!--ref foo-->, <!--ref bar--> and <!--ref foo--> again.'),
+            (2, 'See <!--ref foo-->.'),
         ])
         plugin.finalize()
 
@@ -416,9 +421,24 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertTrue(cache_path.exists())
         with open(cache_path, 'r', encoding='utf-8') as file:
             saved = json.load(file)
-        self.assertIn('foo', saved)
-        self.assertEqual(saved['foo'][0]['input_file'], 'ref.txt')
-        self.assertEqual(saved['foo'][0]['anchor_ids'], ['backref_ref_foo'])
+        self.assertEqual(saved, {
+            'bar': [{
+                'input_file': 'pages/ref_b.txt',
+                'output_file': 'pages/ref_b.html',
+                'anchor_ids': ['backref_ref_bar'],
+            }],
+            'foo': [{
+                'input_file': 'pages/ref_a.txt',
+                'output_file': 'pages/ref_a.html',
+                'anchor_ids': ['backref_ref_foo'],
+            }, {
+                'input_file': 'pages/ref_b.txt',
+                'output_file': 'pages/ref_b.html',
+                'anchor_ids': ['backref_ref_foo', 'backref_ref_foo_1'],
+            }],
+        })
+        # Dict equality ignores key order; source codes are also written sorted.
+        self.assertEqual(list(saved.keys()), ['bar', 'foo'])
 
     def test_second_run_rebuilt_referencer_preserves_skipped_back_links(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
@@ -474,6 +494,49 @@ class BackReferencesPluginTest(unittest.TestCase):
             '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
             '<sup><a class="ref" href="ref.html#backref_ref_foo">1</a>, '
             '<a class="ref" href="ref.html#backref_ref_foo_1">2</a></sup>')
+
+    def test_second_run_if_ref_page_switches_ref_then_old_def_drops_back_link_and_cache_entry(self):
+        cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
+                      .replace('\\', '/'))
+        arg_file_str = (
+            '{"documents": ['
+            '  {"input": "def_foo.txt", "output": "def_foo.html"},'
+            '  {"input": "def_bar.txt", "output": "def_bar.html"},'
+            '  {"input": "ref.txt", "output": "ref.html"}'
+            '], "plugins": {"back-references": {'
+            '"cache": "' + cache_file + '"'
+            '}}}')
+        plugin, _, _, _ = _simulate_build(arg_file_str, [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, '<!--refdef bar Bar display-->'),
+            (2, 'See <!--ref foo-->.'),
+        ])
+        plugin.finalize()
+
+        plugin, _, html, _ = _simulate_build(arg_file_str, [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, '<!--refdef bar Bar display-->'),
+            (2, 'See <!--ref bar-->.'),
+        ])
+        plugin.finalize()
+
+        self.assertEqual(
+            html[0],
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup></sup>')
+        self.assertEqual(
+            html[1],
+            '<a name="backref_def_bar"></a><span class="ref-def">[bar]</span> Bar display'
+            '<sup><a class="ref" href="ref.html#backref_ref_bar">1</a></sup>')
+        with open(cache_file, 'r', encoding='utf-8') as file:
+            saved = json.load(file)
+        self.assertEqual(saved, {
+            'bar': [{
+                'input_file': 'ref.txt',
+                'output_file': 'ref.html',
+                'anchor_ids': ['backref_ref_bar'],
+            }],
+        })
 
     def test_second_run_smaller_document_list_drops_removed_referencer_and_prunes_cache(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
