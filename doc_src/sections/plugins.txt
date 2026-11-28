@@ -568,8 +568,9 @@ Minimal configuration:
         { "input": "pages/chapter1.txt", "output": "pages/chapter1.html" }
     ],
     "plugins": {
-        "cache": "path/to/backrefs_cache.json",
-        "back-references": {}
+        "back-references": {
+            "cache": "path/to/backrefs_cache.json"
+        }
     }
 }
 ````

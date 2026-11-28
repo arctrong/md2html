@@ -700,8 +700,9 @@ a known limitation and finer-grained invalidation is planned.</p>
         { "input": "pages/chapter1.txt", "output": "pages/chapter1.html" }
     ],
     "plugins": {
-        "cache": "path/to/backrefs_cache.json",
-        "back-references": {}
+        "back-references": {
+            "cache": "path/to/backrefs_cache.json"
+        }
     }
 }</code></pre>
 <p>Technically, the <code>"cache"</code> field is not a part of the built-in defaults, but it's a recommended
