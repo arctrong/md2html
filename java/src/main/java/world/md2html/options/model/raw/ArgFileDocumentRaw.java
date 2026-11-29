@@ -47,8 +47,8 @@ public class ArgFileDocumentRaw {
     List<String> addIncludeCss;
     @JsonProperty("add-page-flows")
     List<String> addPageFlows;
-    boolean verbose;
-    boolean force;
+    Boolean verbose;
+    Boolean force;
     @JsonIgnore
     String techSortBy;
 }

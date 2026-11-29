@@ -132,18 +132,29 @@ public class ArgFileParsingTest {
 
     @Test
     public void severalDocuments_PositiveScenario() throws Exception {
-        ArgFile argFile = parseArgumentFile(
-                "{\"documents\": [{\"input\": \"index.txt\"}, {\"input\": \"about.txt\"}], " +
-                        "\"default\": {\"template\": \"common_template.html\"}}",
+        ArgFile argFile = parseArgumentFile("{\n" +
+                        "\"default\": {\n" +
+                        "    \"template\": \"common_template.html\", \"force\": true,\n" +
+                        "    \"verbose\": true\n" +
+                        "},\n" +
+                        "\"documents\": [\n" +
+                        "    {\"input\": \"index.txt\"},\n" +
+                        "    {\"input\": \"about.txt\", \"force\": false, \"verbose\": false}\n" +
+                        "]}",
                 DUMMY_CLI_OPTIONS);
         Document doc = argFile.getDocuments().get(0);
         assertEquals("index.txt", doc.getInput());
         assertEquals("common_template.html", doc.getTemplate());
         assertTrue(doc.getOutput().contains("index"));
+        assertTrue(doc.isForce());
+        assertTrue(doc.isVerbose());
         doc = argFile.getDocuments().get(1);
+        // The document's own values override the default section.
         assertEquals("about.txt", doc.getInput());
         assertEquals("common_template.html", doc.getTemplate());
         assertTrue(doc.getOutput().contains("about"));
+        assertFalse(doc.isForce());
+        assertFalse(doc.isVerbose());
     }
 
     @Test
