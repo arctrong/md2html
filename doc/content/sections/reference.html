@@ -226,7 +226,8 @@ cases. If a new input file is added or an existing one is deleted, corresponding
 <em>page flows</em> will be changed and these changes must be reflected in all corresponding
 output files.</p>
 <p>So use <code>-f</code> option in any cases when there's a risk of breaking the documentation
-consistency.</p>
+consistency. To always regenerate all output files, set <code>"force": true</code> in the
+<a href="#default_section"><code>default</code> section</a> of the argument file.</p>
 <p>Also see:</p>
 <ul>
 <li>the <code>--cache-file</code> argument</li>
@@ -564,6 +565,13 @@ defined explicitly. It contains a subset of the document properties in the <code
 <td align="center">No</td>
 <td align="center">Yes</td>
 <td>Outputs human readable information about this document generation</td>
+</tr>
+<tr>
+<td>force</td>
+<td>boolean</td>
+<td align="center">No</td>
+<td align="center">Yes</td>
+<td>Regenerates the output file even if it is up to date, like the <a href="#force_page_regeneration"><code>--force</code></a> command line argument. With <code>"force": true</code> in the <code>default</code> section every document is always regenerated; a document's own <code>"force": false</code> overrides it. The command line <code>-f</code> forces every document</td>
 </tr>
 </tbody>
 </table>
