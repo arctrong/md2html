@@ -307,6 +307,18 @@
       "title": "Technical reference"
     }
   ],
+  "doc/content/sections/troubleshooting.html": [
+    {
+      "entry": "troubleshooting",
+      "link": "sections/troubleshooting.html#index_entry_index_troubleshooting",
+      "title": "Troubleshooting"
+    },
+    {
+      "entry": "cleanup",
+      "link": "sections/troubleshooting.html#index_entry_index_cleanup",
+      "title": "Troubleshooting"
+    }
+  ],
   "doc/content/sections/development.html": [
     {
       "entry": "end-to-end tests",
@@ -331,17 +343,5 @@
       "title": "Glossary"
     }
   ],
-  "doc/content/sections/ref/references.html": [],
-  "doc/content/sections/troubleshooting.html": [
-    {
-      "entry": "troubleshooting",
-      "link": "sections/troubleshooting.html#index_entry_index_troubleshooting",
-      "title": "Troubleshooting"
-    },
-    {
-      "entry": "cleanup",
-      "link": "sections/troubleshooting.html#index_entry_index_cleanup",
-      "title": "Troubleshooting"
-    }
-  ]
+  "doc/content/sections/ref/references.html": []
 }

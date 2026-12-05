@@ -22,7 +22,7 @@ Run a full regeneration of the project with the `-f`/`--force` command line flag
 See [here](<!--page reference-->#force_page_regeneration) for more details.
 
 
-## Remove generated output and regenerate
+## Remove generated output and regenerate {#remove_generated_output}
 
 If the [typical project structure](<!--page usage-->#typical_project_structure) is used, the
 directory `doc/content` is intended to contain **generated artifacts only**. It may be deleted,
@@ -34,17 +34,48 @@ and then the whole project may be regenerated.
     to avoid data loss.
 
 
-## Remove cache files
+## Remove cache files {#remove_cache_files}
 
 Sometimes it is sufficient to delete only cache files and regenerate:
 
 - **build cache file**: configured by the `cache-file` option in the *argument file* (see
     [here](<!--page reference-->#build_cache)).
+- **back-references plugin cache file**: configured by the "back-references" plugin option
+    `cache` (see [here](<!--page plugins-->#back_references_plugin)).
 - **index cache file**: configured by the "index" plugin option `index-cache` (see
     [here](<!--page plugins-->#index_cache_file)).
 
-After cache deletion, regeneration may still require the `-f`/`--force` flag if the output
-files are not updated due to incremental generation rules.
+Cache files are generated artifacts, so they may be deleted at any time. If a configured cache
+file does not exist, the next run regenerates all documents.
+
+----------------------------------------------------------------------------------------------------
+# Damaged cache file {#damaged_cache_file}
+
+A cache file may be damaged, for example, by an interrupted write, a manual edit or a merge
+conflict in a version control system. Then the program stops with an error that names the
+file. As the cause may also be a bug in the program, a stack trace is printed before the
+message (see [Error messages](#error_messages)).
+
+There are two ways out, and either way all documents are regenerated:
+
+- delete the file (see [Remove cache files](#remove_cache_files));
+- run with the `-f`/`--force` flag (see [here](<!--page reference-->#force_page_regeneration)).
+
+With the `-f` flag, a damaged build cache file is ignored and replaced at the end of the run.
+But in this run the program cannot delete the output files of the pages removed from the
+project, as it learns them from the build cache. In verbose mode it says so. To clean them
+up, delete all generated files and regenerate the project. With the
+[typical project structure](<!--page usage-->#typical_project_structure) all generated files
+are in one directory (see [here](#remove_generated_output)); with other layouts, find them
+where your project puts them.
+
+----------------------------------------------------------------------------------------------------
+# Error messages {#error_messages}
+
+When the program cannot continue, it prints an error message and stops with a non-zero exit
+code. For errors caused by the input, e.g. a wrong argument file, only the message is printed.
+If the cause may be a bug in the program, e.g. a [damaged cache file](#damaged_cache_file),
+a stack trace is printed to the standard error stream before the message.
 
 ----------------------------------------------------------------------------------------------------
 # Insufficient permissions on Unix-like systems {#unix_permission_denied}
@@ -60,6 +91,7 @@ $ ./generate_doc_java
 To make it work, set the executable flag manually:
 
 ````unixshell
+$ chmod a+x ./generate_doc_py
 $ chmod a+x ./generate_doc_java
 ````
 

@@ -1,0 +1,8 @@
+If the plugin cache file does not exist (for example, on the first run, when the plugin is
+activated on an existing project, or after the file was deleted), the program regenerates all
+documents. In verbose mode it prints the reason.
+
+The plugin cache file is a generated artifact, so it may be deleted at any time. If it is damaged,
+the program stops with an error that names the file. Delete the file, or run with the `-f` flag
+(see [here](<!--page reference-->#force_page_regeneration)); either way all documents are
+regenerated. Also see [Damaged cache file](<!--page troubleshooting-->#damaged_cache_file).

@@ -44,6 +44,7 @@
         "doc/content/code/hello/geometric_distribution.r.html"
       ],
       "dependencies": [
+        "doc_src/parts/plugin_cache_file.txt",
         "doc_src/sections/plugins.txt",
         "doc_src/sections/ref/references.txt",
         "sample_code/hello/Main.java"

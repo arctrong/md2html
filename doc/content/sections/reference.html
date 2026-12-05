@@ -243,6 +243,10 @@ consistency. To always regenerate all output files, set <code>"force": true</cod
     full project regeneration. Also when some input files are removed by the user,
     the corresponding output files are automatically removed as well (also see the
     <a href="troubleshooting.html#cleanup_and_regenerate">troubleshooting section</a>)</p>
+<p>The build cache file may also be specified by the <code>cache-file</code> field of the
+<a href="#options_section"><code>options</code> section</a> of the <em>argument file</em>. Either way, the build cache
+requires an <em>argument file</em>, because the cache tracks the argument file changes. Without
+it, the program stops with an error.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>This feature is introduced in version 1.0.8 and is not expected to cover all possible

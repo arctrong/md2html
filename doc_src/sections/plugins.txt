@@ -407,28 +407,23 @@ add-include-css | array of string | No |  | |
 page-flows | array of string | No |  | |
 add-page-flows | array of string | No |  | |
 verbose | boolean | No |  | |
-index-cache | string | Yes |  | Index cache file (see the note below)
+index-cache | string | Yes |  | Index cache file (see below)
 index-cache-relative | boolean | No | false | `true` means that the index cache file location is defined relative to the index page location
 letters | boolean | No | false | `true` means that the index page content will be divided by the terms first letters
 letters-block | boolean | No | false | `true` means that all terms first letters will be listed at the top of the index page
         
-!!! note "Index cache file"
-    <a name="index_cache_file"></a>
-    _Index page_ is generated using the entries from all the documents but
-    the program may regenerate the writing project partially, i.e. it may regenerate
-    only those documents that were changed or added since the previous program run.
-    In order to always generate a complete index page the program uses an _index cache file_
-    that keeps the collected index entries between the runs.
-    
-    In some cases a forceful full regeneration (with `-f` flag or `"force": true` option, 
-    see [here](<!--page reference-->#force_page_regeneration) for more details) is required,
-    for example, if the "index" plugin is activated on an existing project or if the index
-    cache file is deleted. 
-    
-    Index cache file is a generated artifact so in case of any problem it may be manually deleted
-    and the further forceful full documents regeneration may resolve the problem.
-    
-    Also see the troubleshooting section [here](<!--page troubleshooting-->#cleanup_and_regenerate).
+<a name="index_cache_file"></a>
+**Index cache file**
+
+_Index page_ is generated using the entries from all the documents but
+the program may regenerate the writing project partially, i.e. it may regenerate
+only those documents that were changed or added since the previous program run.
+In order to always generate a complete index page the program uses an _index cache file_
+that keeps the collected index entries between the runs.
+
+<!--include_src parts/plugin_cache_file.txt-->
+
+Also see the troubleshooting section [here](<!--page troubleshooting-->#cleanup_and_regenerate).
 
 
 **Usage**
@@ -650,8 +645,11 @@ When the `"cache"` field is set in the plugin configuration, the plugin uses thi
 its data and reuses this data between builds. It is required for correct back-links to
 referencing pages that were **skipped** during an incremental run.
 
+<!--include_src parts/plugin_cache_file.txt-->
+
 Without the plugin cache, back references are only guaranteed correct when every build uses
-[force page regeneration](<!--page reference-->#force_page_regeneration).
+[force page regeneration](<!--page reference-->#force_page_regeneration). Otherwise an
+incremental run may leave out back-links to the referencing pages it skips.
 
 **Build cache and incremental builds**
 

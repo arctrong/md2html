@@ -153,6 +153,11 @@ Here are some additional explanations:
     the corresponding output files are automatically removed as well (also see the
     [troubleshooting section](<!--page troubleshooting-->#cleanup_and_regenerate))
     
+    The build cache file may also be specified by the `cache-file` field of the
+    [`options` section](#options_section) of the *argument file*. Either way, the build cache
+    requires an *argument file*, because the cache tracks the argument file changes. Without
+    it, the program stops with an error.
+    
     !!! note
         This feature is introduced in version 1.0.8 and is not expected to cover all possible
         program usage scenarios, but just the most frequent of them. For example, the *template*

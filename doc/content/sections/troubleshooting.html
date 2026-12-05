@@ -95,10 +95,12 @@ src="../../layout/pict/next_page_h21px.png" alt="Next"></a>
 <li><a href="#about-this-page">About this page</a></li>
 <li><a href="#cleanup_and_regenerate">Cleanup and full regeneration</a><ul>
 <li><a href="#full-regeneration">Full regeneration</a></li>
-<li><a href="#remove-generated-output-and-regenerate">Remove generated output and regenerate</a></li>
-<li><a href="#remove-cache-files">Remove cache files</a></li>
+<li><a href="#remove_generated_output">Remove generated output and regenerate</a></li>
+<li><a href="#remove_cache_files">Remove cache files</a></li>
 </ul>
 </li>
+<li><a href="#damaged_cache_file">Damaged cache file</a></li>
+<li><a href="#error_messages">Error messages</a></li>
 <li><a href="#unix_permission_denied">Insufficient permissions on Unix-like systems</a></li>
 </ul>
 </div>
@@ -114,7 +116,7 @@ and make the program work correctly.</p>
 <h2 id="full-regeneration">Full regeneration</h2>
 <p>Run a full regeneration of the project with the <code>-f</code>/<code>--force</code> command line flag.
 See <a href="reference.html#force_page_regeneration">here</a> for more details.</p>
-<h2 id="remove-generated-output-and-regenerate">Remove generated output and regenerate</h2>
+<h2 id="remove_generated_output">Remove generated output and regenerate</h2>
 <p>If the <a href="usage.html#typical_project_structure">typical project structure</a> is used, the
 directory <code>doc/content</code> is intended to contain <strong>generated artifacts only</strong>. It may be deleted,
 and then the whole project may be regenerated.</p>
@@ -124,16 +126,42 @@ and then the whole project may be regenerated.</p>
 uncommitted changes in your version control system (like Git) before deletion
 to avoid data loss.</p>
 </div>
-<h2 id="remove-cache-files">Remove cache files</h2>
+<h2 id="remove_cache_files">Remove cache files</h2>
 <p>Sometimes it is sufficient to delete only cache files and regenerate:</p>
 <ul>
 <li><strong>build cache file</strong>: configured by the <code>cache-file</code> option in the <em>argument file</em> (see
     <a href="reference.html#build_cache">here</a>).</li>
+<li><strong>back-references plugin cache file</strong>: configured by the "back-references" plugin option
+    <code>cache</code> (see <a href="plugins.html#back_references_plugin">here</a>).</li>
 <li><strong>index cache file</strong>: configured by the "index" plugin option <code>index-cache</code> (see
     <a href="plugins.html#index_cache_file">here</a>).</li>
 </ul>
-<p>After cache deletion, regeneration may still require the <code>-f</code>/<code>--force</code> flag if the output
-files are not updated due to incremental generation rules.</p>
+<p>Cache files are generated artifacts, so they may be deleted at any time. If a configured cache
+file does not exist, the next run regenerates all documents.</p>
+<hr />
+<h1 id="damaged_cache_file">Damaged cache file</h1>
+<p>A cache file may be damaged, for example, by an interrupted write, a manual edit or a merge
+conflict in a version control system. Then the program stops with an error that names the
+file. As the cause may also be a bug in the program, a stack trace is printed before the
+message (see <a href="#error_messages">Error messages</a>).</p>
+<p>There are two ways out, and either way all documents are regenerated:</p>
+<ul>
+<li>delete the file (see <a href="#remove_cache_files">Remove cache files</a>);</li>
+<li>run with the <code>-f</code>/<code>--force</code> flag (see <a href="reference.html#force_page_regeneration">here</a>).</li>
+</ul>
+<p>With the <code>-f</code> flag, a damaged build cache file is ignored and replaced at the end of the run.
+But in this run the program cannot delete the output files of the pages removed from the
+project, as it learns them from the build cache. In verbose mode it says so. To clean them
+up, delete all generated files and regenerate the project. With the
+<a href="usage.html#typical_project_structure">typical project structure</a> all generated files
+are in one directory (see <a href="#remove_generated_output">here</a>); with other layouts, find them
+where your project puts them.</p>
+<hr />
+<h1 id="error_messages">Error messages</h1>
+<p>When the program cannot continue, it prints an error message and stops with a non-zero exit
+code. For errors caused by the input, e.g. a wrong argument file, only the message is printed.
+If the cause may be a bug in the program, e.g. a <a href="#damaged_cache_file">damaged cache file</a>,
+a stack trace is printed to the standard error stream before the message.</p>
 <hr />
 <h1 id="unix_permission_denied">Insufficient permissions on Unix-like systems</h1>
 <p>Although executable scripts are shipped with the executable flag set, during file transmission
@@ -141,7 +169,8 @@ this flag may be reset. The symptom is:</p>
 <pre class="highlight"><code class="language-unixshell">$ ./generate_doc_java
 -bash: ./generate_doc_java: Permission denied</code></pre>
 <p>To make it work, set the executable flag manually:</p>
-<pre class="highlight"><code class="language-unixshell">$ chmod a+x ./generate_doc_java</code></pre>
+<pre class="highlight"><code class="language-unixshell">$ chmod a+x ./generate_doc_py
+$ chmod a+x ./generate_doc_java</code></pre>
 <p>&nbsp;</p>
 <hr />
 
