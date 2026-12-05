@@ -11,6 +11,7 @@ import world.md2html.options.model.raw.ArgFileRaw;
 import world.md2html.pagemetadata.DeferredPage;
 import world.md2html.pagemetadata.PageMetadataHandlersWrapper;
 import world.md2html.plugins.Md2HtmlPlugin;
+import world.md2html.utils.AppError;
 import world.md2html.utils.Logging;
 import world.md2html.utils.UserError;
 
@@ -34,8 +35,12 @@ public class Md2HtmlRunner {
     public static void main(String[] args) throws Exception {
         try {
             execute(args);
-        } catch (UserError ue) {
-            System.out.println(ue.getMessage());
+        } catch (AppError e) {
+            if (e.isShowStackTrace()) {
+                e.printStackTrace();
+                System.err.flush();
+            }
+            System.out.println(e.getMessage());
             System.exit(1);
         }
     }

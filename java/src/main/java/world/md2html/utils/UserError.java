@@ -5,10 +5,10 @@ package world.md2html.utils;
  * The message must be more user-friendly, and the application output may be simpler, e.g.
  * without a stack trace.
  */
-public class UserError extends RuntimeException {
+public class UserError extends AppError {
 
     public UserError(String message) {
-        super(message);
+        super(message, false);
     }
 
 }
