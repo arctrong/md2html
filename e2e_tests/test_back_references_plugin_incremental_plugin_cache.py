@@ -50,7 +50,7 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
 
     def _read_ref_anchors(self, html_name):
         page = self._read_page(html_name)
-        return {sup.a['name'] for sup in page.find_all('sup')}
+        return [sup.a['name'] for sup in page.find_all('sup')]
 
     def _read_def_back_link_hrefs(self):
         page = self._read_page('incr_plugin_cache_def.html')
@@ -118,11 +118,10 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
         ref_first_anchors = self._read_ref_anchors('incr_plugin_cache_ref_first.html')
         self.assertEqual(1, len(ref_first_anchors))
         ref_first_anchor = next(iter(ref_first_anchors))
-        back_link_hrefs = self._read_def_back_link_hrefs()
-        self.assertIn(f'incr_plugin_cache_ref_first.html#{ref_first_anchor}',
-                      back_link_hrefs)
-        self.assertIn(f'incr_plugin_cache_ref_second.html#{ref_second_anchor}',
-                      back_link_hrefs)
+        self.assertEqual([
+            f'incr_plugin_cache_ref_first.html#{ref_first_anchor}',
+            f'incr_plugin_cache_ref_second.html#{ref_second_anchor}',
+        ], self._read_def_back_link_hrefs())
         return output_files
 
     def step_one_ref_rebuild_partial_reset(self, output_files_before):
@@ -152,17 +151,17 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
         ref_first_anchors = self._read_ref_anchors('incr_plugin_cache_ref_first.html')
         self.assertEqual(2, len(ref_first_anchors))
 
-        expected_back_links = {
+        expected_back_links = [
             f'incr_plugin_cache_ref_first.html#{anchor}'
             for anchor in ref_first_anchors
-        }
-        expected_back_links.add(
+        ]
+        expected_back_links.append(
             f'incr_plugin_cache_ref_second.html#{ref_second_anchor}')
-        self.assertEqual(expected_back_links, set(self._read_def_back_link_hrefs()))
+        self.assertEqual(expected_back_links, self._read_def_back_link_hrefs())
         return output_files
 
     def step_missing_plugin_cache_keeps_back_link_of_unchanged_page(self, output_files_before):
-        back_link_hrefs_before = set(self._read_def_back_link_hrefs())
+        back_link_hrefs_before = self._read_def_back_link_hrefs()
 
         self.BACKREFS_CACHE_FILE.unlink()
         time.sleep(0.2)
@@ -180,7 +179,7 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
             self.assertGreater(output_files[name], output_files_before[name],
                                f'{name} should be regenerated')
         self.assertTrue(self.BACKREFS_CACHE_FILE.is_file())
-        self.assertEqual(back_link_hrefs_before, set(self._read_def_back_link_hrefs()))
+        self.assertEqual(back_link_hrefs_before, self._read_def_back_link_hrefs())
         return output_files
 
     def step_doc_set_prune(self, output_files_before):
@@ -200,11 +199,11 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
             output_files['incr_plugin_cache_def.html'],
             output_files_before['incr_plugin_cache_def.html'])
 
-        expected_back_links = {
+        expected_back_links = [
             f'incr_plugin_cache_ref_first.html#{anchor}'
             for anchor in ref_first_anchors
-        }
-        self.assertEqual(expected_back_links, set(self._read_def_back_link_hrefs()))
+        ]
+        self.assertEqual(expected_back_links, self._read_def_back_link_hrefs())
 
 
 if __name__ == '__main__':

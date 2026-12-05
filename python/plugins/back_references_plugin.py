@@ -212,8 +212,9 @@ class _DefMetadataHandler:
             def_format = plugin.definitions[source_code].def_format
             back_ref_list = []
             back_ref_index = 0
-            for refs in plugin.references.get(source_code, {}).values():
-                for ref in refs:
+            refs_by_page = plugin.references.get(source_code, {})
+            for page_input in plugin.in_document_order(refs_by_page):
+                for ref in refs_by_page[page_input]:
                     back_ref_index += 1
                     ref_link = relativize_relative_resource(
                         ref.page.output_file, doc.output_file)
@@ -288,7 +289,7 @@ class BackReferencesPlugin(Md2HtmlPlugin):
         self.unique_indexer: Optional[UniqueIndexer] = None
         self.backrefs_cache_file: Optional[str] = None
         self.backrefs_cache: Dict[str, Dict[str, dict]] = {}
-        self._document_inputs: Set[str] = set()
+        self._document_positions: Dict[str, int] = {}
         # Reverse maps for partial resets by page input file to avoid full collection scans.
         self._reverse_map_definitions_by_page: Dict[str, Set[str]] = {}
         self._reverse_map_references_by_page: Dict[str, Set[str]] = {}
@@ -309,9 +310,15 @@ class BackReferencesPlugin(Md2HtmlPlugin):
             self.backrefs_cache_file = raw_backrefs_cache_file.replace('\\', '/')
 
     def accept_document_list(self, docs: List[Document]):
-        self._document_inputs = {
-            _normalize_dependency_path(document.input_file) for document in docs
+        self._document_positions = {
+            _normalize_dependency_path(document.input_file): position
+            for position, document in enumerate(docs)
         }
+
+    def in_document_order(self, page_inputs) -> List[str]:
+        unknown_position = len(self._document_positions)
+        return sorted(page_inputs, key=lambda page_input: self._document_positions.get(
+            page_input, unknown_position))
 
     def accept_app_data(self, plugins: list, options: Options,
                         metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
@@ -395,7 +402,7 @@ class BackReferencesPlugin(Md2HtmlPlugin):
             kept = {
                 input_file: referencing_page
                 for input_file, referencing_page in referencing_pages.items()
-                if input_file in self._document_inputs
+                if input_file in self._document_positions
             }
             if kept:
                 pruned[source_code] = kept

@@ -25,7 +25,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,7 +37,6 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
@@ -120,7 +121,7 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
     private UniqueIndexer uniqueIndexer;
     private String backrefsCacheFile;
     private Map<String, Map<String, Map<String, Object>>> backrefsCache;
-    private Set<String> documentInputs;
+    private Map<String, Integer> documentPositions = new HashMap<>();
     private final Map<String, Set<String>> reverseMapDefinitionsByPage = new HashMap<>();
     private final Map<String, Set<String>> reverseMapReferencesByPage = new HashMap<>();
     private final List<PageMetadataHandlerInfo> handlerInfos = new ArrayList<>();
@@ -171,9 +172,19 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
 
     @Override
     public void acceptDocumentList(List<Document> documents) {
-        documentInputs = documents.stream()
-                .map(doc -> normalizeDependencyPath(doc.getInput()))
-                .collect(Collectors.toSet());
+        documentPositions = new HashMap<>();
+        for (int position = 0; position < documents.size(); position++) {
+            documentPositions.put(
+                    normalizeDependencyPath(documents.get(position).getInput()), position);
+        }
+    }
+
+    private List<String> inDocumentOrder(Collection<String> pageInputs) {
+        int unknownPosition = documentPositions.size();
+        List<String> ordered = new ArrayList<>(pageInputs);
+        ordered.sort(Comparator.comparingInt(
+                pageInput -> documentPositions.getOrDefault(pageInput, unknownPosition)));
+        return ordered;
     }
 
     @Override
@@ -270,8 +281,8 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
                 int backRefIndex = 0;
                 Map<String, List<Reference>> refsByPage = references.get(sourceCode);
                 if (refsByPage != null) {
-                    for (List<Reference> refs : refsByPage.values()) {
-                        for (Reference ref : refs) {
+                    for (String pageInput : inDocumentOrder(refsByPage.keySet())) {
+                        for (Reference ref : refsByPage.get(pageInput)) {
                             backRefIndex++;
                             String refLink = relativizeRelativeResource(
                                     ref.getPage().getOutputFile(), document.getOutput());
@@ -512,7 +523,7 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         for (Map.Entry<String, Map<String, Map<String, Object>>> entry : backrefsCache.entrySet()) {
             Map<String, Map<String, Object>> kept = new LinkedHashMap<>();
             for (Map.Entry<String, Map<String, Object>> pageEntry : entry.getValue().entrySet()) {
-                if (documentInputs.contains(pageEntry.getKey())) {
+                if (documentPositions.containsKey(pageEntry.getKey())) {
                     kept.put(pageEntry.getKey(), pageEntry.getValue());
                 }
             }

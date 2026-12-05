@@ -534,9 +534,42 @@ class BackReferencesPluginTest {
 
         assertEquals(
                 "<a name=\"backref_def_foo\"></a><span class=\"ref-def\">[foo]</span> Foo display"
-                        + "<sup><a class=\"ref\" href=\"ref2.html#backref_ref_foo\">1</a>, "
-                        + "<a class=\"ref\" href=\"ref1.html#backref_ref_foo\">2</a></sup>",
+                        + "<sup><a class=\"ref\" href=\"ref1.html#backref_ref_foo\">1</a>, "
+                        + "<a class=\"ref\" href=\"ref2.html#backref_ref_foo\">2</a></sup>",
                 result.getOutput().get(0));
+    }
+
+    @Test
+    void secondRun_backLinksFollowDocumentOrder() throws Exception {
+        String cacheFile = cacheFilePath("back_refs_cache.json");
+        // Document order differs from the cache file's order (sorted by input path).
+        String argFileStr =
+                "{\"documents\": ["
+                + "  {\"input\": \"def.txt\", \"output\": \"def.html\"},"
+                + "  {\"input\": \"z_ref.txt\", \"output\": \"z_ref.html\"},"
+                + "  {\"input\": \"m_ref.txt\", \"output\": \"m_ref.html\"},"
+                + "  {\"input\": \"a_ref.txt\", \"output\": \"a_ref.html\"}"
+                + "], \"plugins\": {\"back-references\": {"
+                + "\"cache\": \"" + cacheFile + "\""
+                + "}}}";
+        List<Map.Entry<Integer, String>> pages = Arrays.asList(
+                new AbstractMap.SimpleEntry<>(0, "<!--refdef foo Foo display-->"),
+                new AbstractMap.SimpleEntry<>(1, "See <!--ref foo--> and <!--ref foo--> again."),
+                new AbstractMap.SimpleEntry<>(2, "See <!--ref foo-->."),
+                new AbstractMap.SimpleEntry<>(3, "See <!--ref foo-->."));
+        SimulateMetadataBuildResult firstRun = simulateBuild(argFileStr, pages);
+        findSinglePlugin(firstRun.getPlugins()).finalizePlugin();
+        String expected =
+                "<a name=\"backref_def_foo\"></a><span class=\"ref-def\">[foo]</span> Foo display"
+                + "<sup><a class=\"ref\" href=\"z_ref.html#backref_ref_foo\">1</a>, "
+                + "<a class=\"ref\" href=\"z_ref.html#backref_ref_foo_1\">2</a>, "
+                + "<a class=\"ref\" href=\"m_ref.html#backref_ref_foo\">3</a>, "
+                + "<a class=\"ref\" href=\"a_ref.html#backref_ref_foo\">4</a></sup>";
+        assertEquals(expected, firstRun.getOutput().get(0));
+
+        SimulateMetadataBuildResult secondRun = simulateBuild(argFileStr,
+                Arrays.asList(pages.get(2), pages.get(0)));
+        assertEquals(expected, secondRun.getOutput().get(0));
     }
 
     @Test

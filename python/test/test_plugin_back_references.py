@@ -469,8 +469,40 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertEqual(
             html[0],
             '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
-            '<sup><a class="ref" href="ref2.html#backref_ref_foo">1</a>, '
-            '<a class="ref" href="ref1.html#backref_ref_foo">2</a></sup>')
+            '<sup><a class="ref" href="ref1.html#backref_ref_foo">1</a>, '
+            '<a class="ref" href="ref2.html#backref_ref_foo">2</a></sup>')
+
+    def test_second_run_back_links_follow_document_order(self):
+        cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
+                      .replace('\\', '/'))
+        # Document order differs from the cache file's order (sorted by input path).
+        arg_file_str = (
+            '{"documents": ['
+            '  {"input": "def.txt", "output": "def.html"},'
+            '  {"input": "z_ref.txt", "output": "z_ref.html"},'
+            '  {"input": "m_ref.txt", "output": "m_ref.html"},'
+            '  {"input": "a_ref.txt", "output": "a_ref.html"}'
+            '], "plugins": {"back-references": {'
+            '"cache": "' + cache_file + '"'
+            '}}}')
+        pages = [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, 'See <!--ref foo--> and <!--ref foo--> again.'),
+            (2, 'See <!--ref foo-->.'),
+            (3, 'See <!--ref foo-->.'),
+        ]
+        plugin, _, html, _ = _simulate_build(arg_file_str, pages)
+        plugin.finalize()
+        expected = (
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup><a class="ref" href="z_ref.html#backref_ref_foo">1</a>, '
+            '<a class="ref" href="z_ref.html#backref_ref_foo_1">2</a>, '
+            '<a class="ref" href="m_ref.html#backref_ref_foo">3</a>, '
+            '<a class="ref" href="a_ref.html#backref_ref_foo">4</a></sup>')
+        self.assertEqual(html[0], expected)
+
+        _, _, html, _ = _simulate_build(arg_file_str, [pages[2], pages[0]])
+        self.assertEqual(html[0], expected)
 
     def test_second_run_if_ref_page_gains_second_ref_then_def_lists_both_anchors(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
