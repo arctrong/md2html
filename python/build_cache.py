@@ -4,8 +4,8 @@ import os
 from pathlib import Path
 from typing import List, Optional
 
+from cache_file_utils import CacheFileProcessingError, read_cache_file
 from models.document import Document
-from utils import UserError
 
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,14 @@ def _canonicalize_primary_document(doc):
     return canonical
 
 
-class _BuildCacheManager:
+def _read_build_cache(build_cache_file: str) -> dict:
+    cache = read_cache_file(build_cache_file)
+    cache.setdefault('primary_documents', {})
+    cache.setdefault('standalone_derived_documents', [])
+    return cache
+
+
+class BuildCacheManager:
     def __init__(self):
         self.previous_cache: Optional[dict] = None
         self.current_cache: Optional[dict] = None
@@ -42,22 +49,33 @@ class _BuildCacheManager:
     def _is_build_cache_used(self) -> bool:
         return bool(self.previous_cache)
 
-    def load_build_cache(self, build_cache_file, argument_file):
-        if not argument_file:
-            raise UserError("Cache file specified but no argument file provided. "
-                            "Argument file must exist if cache file is used.")
+    def load_build_cache(self, build_cache_file, argument_file, ignore_damaged: bool = False):
+        """
+        `ignore_damaged`: when every document is rebuilt anyway (e.g. `-f`), a build cache that
+        cannot be read is logged and ignored instead of stopping the run.
+        """
         self.current_arg_file_mtime = os.path.getmtime(argument_file)
         self.build_cache_file = build_cache_file
         build_cache_file_path = Path(self.build_cache_file)
+        previous_cache = None
         if build_cache_file_path.exists():
-            with open(build_cache_file_path, 'r', encoding="utf-8") as file:
-                self.previous_cache = json.load(file)
-            self.previous_cache.setdefault('primary_documents', {})
-            self.previous_cache.setdefault('standalone_derived_documents', set())
+            try:
+                previous_cache = _read_build_cache(self.build_cache_file)
+            except CacheFileProcessingError as e:
+                if not ignore_damaged:
+                    raise
+                cause = e.__cause__
+                logger.info("Build cache file '%s' could not be read and was ignored (%s: %s). "
+                            "Output files of removed pages are not deleted in this run; to "
+                            "clean them up, delete all generated files and rebuild.",
+                            self.build_cache_file, type(cause).__name__, cause)
+        else:
+            logger.info("Build cache file does not exist - all documents will be regenerated")
+        if previous_cache is not None:
+            self.previous_cache = previous_cache
         else:
             self.previous_cache = get_empty_build_cache(self.current_arg_file_mtime)
             self.build_cache_file_existed_on_start = False
-            logger.info("Build cache file does not exist - all documents will be regenerated")
         self.current_cache = get_empty_build_cache(self.current_arg_file_mtime)
 
     def get_force_all(self, documents: List[Document]) -> bool:
@@ -187,5 +205,3 @@ class _BuildCacheManager:
             json.dump(self.current_cache, file, indent=2)
         logger.info('Build cache saved: %s', self.build_cache_file)
 
-
-build_cache_manager = _BuildCacheManager()

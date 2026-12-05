@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Union
 
 from jsonschema import validate, ValidationError
 
+from build_context import BuildContext
 from cli_arguments_utils import CliArgDataObject
 from models.document import Document
 from models.options import Options
@@ -52,7 +53,7 @@ class Md2HtmlPlugin(ABC):
         pass
 
     def accept_app_data(self, plugins: list, options: Options,
-                        metadata_handlers: PageMetadataHandlers):
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
         pass
 
     def accept_document_list(self, docs: List[Document]):

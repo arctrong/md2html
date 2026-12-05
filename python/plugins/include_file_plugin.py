@@ -1,8 +1,8 @@
 import json
 from pathlib import Path
-from typing import Dict, Union
+from typing import Dict, Union, Optional
 
-from build_cache import build_cache_manager
+from build_context import BuildContext
 from models.document import Document
 from models.options import Options
 from models.page_metadata_handlers import PageMetadataHandlers
@@ -28,6 +28,7 @@ class IncludeFilePlugin(Md2HtmlPlugin):
 
     def __init__(self):
         super().__init__()
+        self.build_context: Optional[BuildContext] = None
         self.data: Dict[str, IncludeFileData] = {}
         self.handler_infos = []
         self.all_metadata_handlers = None
@@ -62,7 +63,9 @@ class IncludeFilePlugin(Md2HtmlPlugin):
     def is_blank(self) -> bool:
         return not bool(self.data)
 
-    def accept_app_data(self, plugins: list, options: Options, metadata_handlers: PageMetadataHandlers):
+    def accept_app_data(self, plugins: list, options: Options,
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
+        self.build_context = build_context
         self.all_metadata_handlers = metadata_handlers
 
     def page_metadata_handlers(self):
@@ -92,7 +95,7 @@ class IncludeFilePlugin(Md2HtmlPlugin):
         include_file = Path(marker_data.root_dir).joinpath(file_path)
         if doc is not None:
             include_file_str = str(include_file).replace("\\", "/")
-            build_cache_manager.record_dependency(doc.input_file, include_file_str)
+            self.build_context.build_cache.record_dependency(doc.input_file, include_file_str)
         try:
             content = read_lines_from_cached_file(include_file)
         except FileNotFoundError as e:

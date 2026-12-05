@@ -4,13 +4,16 @@ import unittest
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cache_file_utils import CacheFileProcessingError
 from cli_arguments_utils import CliArgDataObject
 from md2html import load_json_argument_file
 from plugins.back_references_plugin import BackReferencesPlugin
 from plugins.md2html_plugin import Md2HtmlPlugin
 from utils import UserError
 from .testsupport.simulate_metadata_build import simulate_metadata_build_from_arg_file
-from .utils_for_tests import find_single_instance_of_type, parse_argument_file_for_test
+from .utils_for_tests import find_single_instance_of_type, parse_argument_file_for_test, \
+    build_context_for_test, DAMAGED_JSON_TEXTS, assert_cache_file_processing_error, \
+    write_text_file, write_damaged_cache
 
 
 def _find_single_plugin(plugins: List[Md2HtmlPlugin]) -> Optional[BackReferencesPlugin]:
@@ -577,6 +580,75 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertIn('foo', saved)
         input_files = [entry['input_file'] for entry in saved['foo']]
         self.assertEqual(input_files, ['ref1.txt'])
+
+
+class BackReferencesPluginCacheFileTest(unittest.TestCase):
+
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name).joinpath('backrefs_cache.json')
+        self.cache_file = str(self.cache_path).replace('\\', '/')
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def _arg_file_str(self, with_cache: bool = True) -> str:
+        cache_config = '"cache": "' + self.cache_file + '"' if with_cache else ''
+        return ('{"documents": ['
+                '  {"input": "def.txt", "output": "def.html"},'
+                '  {"input": "ref1.txt", "output": "ref1.html"},'
+                '  {"input": "ref2.txt", "output": "ref2.html"}'
+                '], "plugins": {"back-references": {' + cache_config + '}}}')
+
+    def test_damaged_cache_gives_cache_file_processing_error(self):
+        for name, text, cause_part in [
+            *[(case, text, 'JSONDecodeError: ') for case, text in DAMAGED_JSON_TEXTS],
+            ('array', '[1, 2]', 'ValueError: not a JSON object'),
+            ('records not an array', '{"foo": 5}', 'TypeError: '),
+            ('record not an object', '{"foo": [5]}', 'TypeError: '),
+            ('record without input_file',
+             '{"foo": [{"output_file": "ref1.html", "anchor_ids": ["a"]}]}',
+             "KeyError: 'input_file'"),
+            ('record without anchor_ids',
+             '{"foo": [{"input_file": "ref1.txt", "output_file": "ref1.html"}]}',
+             "KeyError: 'anchor_ids'"),
+        ]:
+            with self.subTest(name):
+                write_text_file(self.cache_path, text)
+                with self.assertRaises(CacheFileProcessingError) as context:
+                    _simulate_build(self._arg_file_str(), [])
+                assert_cache_file_processing_error(self, context.exception, self.cache_file,
+                                                   cause_part)
+
+    def test_full_rebuild_does_not_read_the_cache(self):
+        write_damaged_cache(self.cache_path)
+        build_context = build_context_for_test(full_rebuild=True)
+
+        build = simulate_metadata_build_from_arg_file(self._arg_file_str(), [
+            (1, 'See <!--ref foo--> (one).'),
+            (0, '<!--refdef foo Foo display-->'),
+        ], build_context=build_context)
+
+        # No back-link from the cache.
+        self.assertEqual(
+            build.output[0],
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup><a class="ref" href="ref1.html#backref_ref_foo">1</a></sup>')
+
+    def test_missing_configured_cache_requests_full_rebuild(self):
+        build_context = build_context_for_test()
+        with self.assertLogs('build_context', level='INFO') as logs:
+            simulate_metadata_build_from_arg_file(self._arg_file_str(), [],
+                                                  build_context=build_context)
+        self.assertTrue(build_context.full_rebuild)
+        self.assertIn(f"Back-references plugin cache file '{self.cache_file}' does not exist",
+                      logs.output[0])
+
+    def test_cache_not_configured_requests_nothing(self):
+        build_context = build_context_for_test()
+        simulate_metadata_build_from_arg_file(self._arg_file_str(with_cache=False), [],
+                                              build_context=build_context)
+        self.assertFalse(build_context.full_rebuild)
 
 
 if __name__ == '__main__':

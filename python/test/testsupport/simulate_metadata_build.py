@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Dict, List, Sequence, Tuple
 
+from build_context import BuildContext
 from cli_arguments_utils import CliArgDataObject
 from md2html import load_json_argument_file, register_page_metadata_handlers
 from models.document import Document
@@ -9,7 +10,7 @@ from models.page_metadata_handlers import PageMetadataHandlers
 from page_metadata_utils import apply_metadata_handlers, join_parsing_results
 from plugins.md2html_plugin import Md2HtmlPlugin
 
-from ..utils_for_tests import parse_argument_file_for_test
+from ..utils_for_tests import parse_argument_file_for_test, build_context_for_test
 
 
 @dataclass
@@ -22,13 +23,15 @@ class SimulateMetadataBuildResult:
 
 
 def wire_plugins(plugins: List[Md2HtmlPlugin],
-                 documents: Sequence[Document] = None) -> PageMetadataHandlers:
+                 documents: Sequence[Document] = None,
+                 build_context: BuildContext = None) -> PageMetadataHandlers:
     metadata_handlers = register_page_metadata_handlers(plugins)
     if documents is not None:
         for plugin in plugins:
             plugin.accept_document_list(list(documents))
     for plugin in plugins:
-        plugin.accept_app_data([], Options(), metadata_handlers)
+        plugin.accept_app_data([], Options(), metadata_handlers,
+                               build_context or build_context_for_test())
     return metadata_handlers
 
 
@@ -49,10 +52,11 @@ def simulate_metadata_build(
         *,
         run_phase_2: bool = True,
         all_documents: Sequence[Document] = None,
+        build_context: BuildContext = None,
 ) -> SimulateMetadataBuildResult:
     documents_for_plugins = (list(documents_by_index.values()) if all_documents is None
                              else list(all_documents))
-    metadata_handlers = wire_plugins(plugins, documents_for_plugins)
+    metadata_handlers = wire_plugins(plugins, documents_for_plugins, build_context)
 
     output: Dict[int, str] = {}
     deferred = {}
@@ -91,9 +95,10 @@ def simulate_metadata_build_from_arg_file(
         pages: Sequence[Tuple[int, str]],
         *,
         run_phase_2: bool = True,
+        build_context: BuildContext = None,
 ) -> SimulateMetadataBuildResult:
     args = parse_argument_file_for_test(
-        load_json_argument_file(arg_file_str), CliArgDataObject())
+        load_json_argument_file(arg_file_str), CliArgDataObject(), build_context)
     documents_by_index = {index: args.documents[index] for index, _ in pages}
     return simulate_metadata_build(
         args.plugins,
@@ -101,4 +106,5 @@ def simulate_metadata_build_from_arg_file(
         documents_by_index,
         run_phase_2=run_phase_2,
         all_documents=args.documents,
+        build_context=build_context,
     )

@@ -62,6 +62,8 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
         output_files = self.step_stable_no_op_rebuild(output_files)
         output_files = self.step_def_rebuild_refs_skipped(output_files)
         output_files = self.step_one_ref_rebuild_partial_reset(output_files)
+        output_files = self.step_missing_plugin_cache_keeps_back_link_of_unchanged_page(
+            output_files)
         self.step_doc_set_prune(output_files)
 
     def step_initial_cached_build(self):
@@ -157,6 +159,32 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
         expected_back_links.add(
             f'incr_plugin_cache_ref_second.html#{ref_second_anchor}')
         self.assertEqual(expected_back_links, set(self._read_def_back_link_hrefs()))
+        return output_files
+
+    def step_missing_plugin_cache_keeps_back_link_of_unchanged_page(self, output_files_before):
+        # TODO Remove this condition when the fix is ported to Java.
+        if h.IMPLEMENTATION == 'java':
+            return output_files_before
+
+        back_link_hrefs_before = set(self._read_def_back_link_hrefs())
+
+        self.BACKREFS_CACHE_FILE.unlink()
+        time.sleep(0.2)
+        self.REF_FIRST_SOURCE.write_text(
+            self.REF_FIRST_SOURCE.read_text(encoding='utf-8') + '\n\nEdited again.\n',
+            encoding='utf-8')
+
+        self.run_build()
+        output_files = self.get_output_files()
+        self.assertCountEqual(output_files_before.keys(), output_files.keys())
+        for name in (
+                'incr_plugin_cache_def.html',
+                'incr_plugin_cache_ref_first.html',
+                'incr_plugin_cache_ref_second.html'):
+            self.assertGreater(output_files[name], output_files_before[name],
+                               f'{name} should be regenerated')
+        self.assertTrue(self.BACKREFS_CACHE_FILE.is_file())
+        self.assertEqual(back_link_hrefs_before, set(self._read_def_back_link_hrefs()))
         return output_files
 
     def step_doc_set_prune(self, output_files_before):

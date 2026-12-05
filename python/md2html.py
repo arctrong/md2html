@@ -2,12 +2,15 @@ import logging
 import os
 import sys
 import time
+import traceback
 from datetime import timedelta
 from pathlib import Path
+from typing import Optional
 
 from argument_file_utils import load_json_argument_file, complete_arguments_processing, \
     merge_and_canonize_argument_file
-from build_cache import build_cache_manager
+from build_cache import BuildCacheManager
+from build_context import BuildContext
 from cli_arguments_utils import parse_cli_arguments, CliError, CliArgDataObject
 from models.arguments import Arguments
 from output_utils import output_page, MARKDOWN
@@ -15,8 +18,8 @@ from page_metadata_utils import register_page_metadata_handlers, apply_metadata_
     join_parsing_results
 from plugins_utils import instantiate_plugins, filter_non_blank_plugins, add_extra_plugin_data, \
     complete_plugins_initialization, feed_plugins_with_documents, feed_plugins_with_app_data
-from utils import UserError, read_lines_from_commented_json_file, read_lines_from_cached_file, \
-    relativize_relative_resource
+from utils import UserError, AppError, read_lines_from_commented_json_file, \
+    read_lines_from_cached_file, relativize_relative_resource
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +32,7 @@ def configure_logging(verbose: bool):
         logging.disable(logging.CRITICAL)
 
 
-def _is_output_up_to_date(document) -> bool:
+def _is_output_up_to_date(document, build_cache: BuildCacheManager) -> bool:
     input_path = Path(document.input_file)
     output_path = Path(document.output_file)
     if document.force or not output_path.exists():
@@ -38,16 +41,16 @@ def _is_output_up_to_date(document) -> bool:
     input_file_mtime = os.path.getmtime(input_path)
     if output_file_mtime <= input_file_mtime:
         return False
-    if build_cache_manager.has_stale_dependencies(document.input_file, output_file_mtime):
+    if build_cache.has_stale_dependencies(document.input_file, output_file_mtime):
         return False
     return True
 
 
-def md2html(document, plugins, metadata_handlers, deferred_pages):
+def md2html(document, plugins, metadata_handlers, deferred_pages,
+            build_cache: BuildCacheManager):
 
-    skipped = _is_output_up_to_date(document)
-    build_cache_manager.record_primary_document(document.input_file,
-                                                document.output_file, skipped)
+    skipped = _is_output_up_to_date(document, build_cache)
+    build_cache.record_primary_document(document.input_file, document.output_file, skipped)
     if skipped:
         logger.info(f'The output file is up-to-date. Skipping: {document.output_file}')
         return
@@ -100,7 +103,6 @@ def md2html_phase2(arguments, deferred_pages):
 
 
 def parse_argument_file(argument_file_dict: dict, cli_args: CliArgDataObject) -> Arguments:
-
     canonized_arguments_dict = merge_and_canonize_argument_file(argument_file_dict, cli_args)
     plugins = instantiate_plugins(canonized_arguments_dict['plugins'])
     # Plugins are not initialized yet, but 'page-variables' plugin will be used in the
@@ -112,10 +114,22 @@ def parse_argument_file(argument_file_dict: dict, cli_args: CliArgDataObject) ->
     feed_plugins_with_documents(plugins, arguments.documents)
     plugins = filter_non_blank_plugins(plugins)
     arguments.plugins = [plugin for plugin in plugins.values()]
-    metadata_handlers = register_page_metadata_handlers(arguments.plugins)
-    feed_plugins_with_app_data(plugins, arguments, metadata_handlers)
-    arguments.metadata_handlers = metadata_handlers
+    arguments.metadata_handlers = register_page_metadata_handlers(arguments.plugins)
     return arguments
+
+
+def create_build_context(arguments: Arguments, argument_file: Optional[str]) -> BuildContext:
+    full_rebuild = all(document.force for document in arguments.documents)
+    build_cache = BuildCacheManager()
+    if arguments.options.cache_file:
+        if not argument_file:
+            raise UserError('A build cache requires an argument file: '
+                            'the cache tracks its changes.')
+        build_cache.load_build_cache(arguments.options.cache_file, argument_file,
+                                     ignore_damaged=full_rebuild)
+        if build_cache.get_force_all(arguments.documents):
+            full_rebuild = True
+    return BuildContext(build_cache, full_rebuild)
 
 
 def main():
@@ -150,15 +164,14 @@ def main():
         except UserError as e:
             raise UserError(f"Error parsing argument file '{cli_args.argument_file}': "
                             f"{type(e).__name__}: {e}")
-        
+
         configure_logging(arguments.options.verbose)
 
-        if arguments.options.cache_file:
-            build_cache_manager.load_build_cache(arguments.options.cache_file,
-                                                 cli_args.argument_file)
-            if build_cache_manager.get_force_all(arguments.documents):
-                for document in arguments.documents:
-                    document.force = True
+        build_context = create_build_context(arguments, cli_args.argument_file)
+        feed_plugins_with_app_data(arguments, build_context)
+        if build_context.full_rebuild:
+            for document in arguments.documents:
+                document.force = True
 
         deferred_pages = {}
 
@@ -168,7 +181,7 @@ def main():
                 # TODO Consider removing `plugins` argument and using only `plugins.values()`.
 
                 md2html(document, arguments.plugins, arguments.metadata_handlers,
-                        deferred_pages)
+                        deferred_pages, build_context.build_cache)
             except UserError as e:
                 error_input_file = document.input_file
                 raise UserError(f"Error processing input file '{error_input_file}': "
@@ -185,13 +198,17 @@ def main():
                                 f"'{type(plugin).__name__}': {e}")
 
         if arguments.options.cache_file:
-            build_cache_manager.delete_obsolete_files()
-            build_cache_manager.save_build_cache()
+            build_context.build_cache.delete_obsolete_files()
+            build_context.build_cache.save_build_cache()
 
         end_moment = time.monotonic()
         logger.info('Finished in: %s', str(timedelta(seconds=end_moment - start_moment)))
-    except UserError as ue:
-        logger.error(str(ue))
+    except AppError as e:
+        # Printed, not logged: logging is switched off when not verbose.
+        if e.show_stack_trace:
+            traceback.print_exception(type(e), e, e.__traceback__)
+            sys.stderr.flush()
+        print(str(e))
         sys.exit(1)
 
 

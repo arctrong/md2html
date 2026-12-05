@@ -1,6 +1,7 @@
 import unittest
 from typing import Dict, Tuple, Union
 
+from build_context import BuildContext
 from models.document import Document
 from models.options import Options
 from models.page_metadata_handlers import PageMetadataHandlers
@@ -66,7 +67,7 @@ class RecursiveExpandTestPlugin(Md2HtmlPlugin):
         return False
 
     def accept_app_data(self, plugins: list, options: Options,
-                        metadata_handlers: PageMetadataHandlers):
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
         self.all_metadata_handlers = metadata_handlers
 
     def page_metadata_handlers(self):

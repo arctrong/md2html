@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Union, Tuple
 
-from build_cache import build_cache_manager
+from build_context import BuildContext
+from cache_file_utils import CacheFileProcessingError, read_cache_file
 from models.document import Document
 from models.options import Options
 from models.page_metadata_handlers import PageMetadataHandlers
@@ -102,11 +103,6 @@ def _page_location_from_cache_ref_item(record: dict) -> PageLocation:
     )
 
 
-def _record_dependency_pair(ref: PageLocation, def_: PageLocation):
-    build_cache_manager.record_dependency(ref.input_file, def_.input_file)
-    build_cache_manager.record_dependency(def_.input_file, ref.input_file)
-
-
 def _prepare_cache_for_save(by_page_cache: Dict[str, Dict[str, dict]]) -> dict:
     lists_cache = {}
     for source_code in sorted(by_page_cache.keys()):
@@ -118,15 +114,18 @@ def _prepare_cache_for_save(by_page_cache: Dict[str, Dict[str, dict]]) -> dict:
 
 
 def _normalize_loaded_cache(data: dict) -> Dict[str, Dict[str, dict]]:
+    # Not validated, as in `read_cache_file()`; the caller reports any error as a cache file
+    # error.
     normalized_dicts = {}
     for source_code, referencing_pages in data.items():
         by_input_file = {}
+        # Subscripts are used intentionally to raise an error if a field is absent.
         for referencing_page in referencing_pages:
-            normalized_input_file = _normalize_dependency_path(referencing_page.get('input_file'))
+            normalized_input_file = _normalize_dependency_path(referencing_page['input_file'])
             by_input_file[normalized_input_file] = {
                 'input_file': normalized_input_file,
-                'output_file': _normalize_dependency_path(referencing_page.get('output_file')),
-                "anchor_ids": list(referencing_page.get('anchor_ids')),
+                'output_file': _normalize_dependency_path(referencing_page['output_file']),
+                "anchor_ids": list(referencing_page['anchor_ids']),
             }
         if by_input_file:
             normalized_dicts[source_code] = by_input_file
@@ -280,6 +279,7 @@ class BackReferencesPlugin(Md2HtmlPlugin):
 
     def __init__(self):
         super().__init__()
+        self.build_context: Optional[BuildContext] = None
         self.definitions: Dict[str, Definition] = {}
         self.references: Dict[str, Dict[str, List[Reference]]] = {}
         self.def_formats: List[DefFormatConfig] = []
@@ -314,7 +314,8 @@ class BackReferencesPlugin(Md2HtmlPlugin):
         }
 
     def accept_app_data(self, plugins: list, options: Options,
-                        metadata_handlers: PageMetadataHandlers):
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
+        self.build_context = build_context
         if self._backrefs_cache_enabled():
             self._load_backrefs_cache()
             self._prune_backrefs_cache()
@@ -352,23 +353,35 @@ class BackReferencesPlugin(Md2HtmlPlugin):
         for source_code, definition in self.definitions.items():
             for refs in self.references.get(source_code, {}).values():
                 for ref in refs:
-                    _record_dependency_pair(ref.page, definition.page)
+                    self._record_dependency_pair(ref.page, definition.page)
 
         if self.backrefs_cache_file:
             self._save_backrefs_cache()
-            build_cache_manager.record_standalone_derived_document(self.backrefs_cache_file)
+            self.build_context.build_cache.record_standalone_derived_document(
+                self.backrefs_cache_file)
+
+    def _record_dependency_pair(self, ref: PageLocation, def_: PageLocation):
+        build_cache = self.build_context.build_cache
+        build_cache.record_dependency(ref.input_file, def_.input_file)
+        build_cache.record_dependency(def_.input_file, ref.input_file)
 
     def _backrefs_cache_enabled(self) -> bool:
         return self.backrefs_cache_file is not None
 
     def _load_backrefs_cache(self):
-        cache_file = Path(self.backrefs_cache_file)
-        if cache_file.exists():
-            with open(cache_file, 'r', encoding="utf-8") as file:
-                data = json.load(file)
-            self.backrefs_cache = _normalize_loaded_cache(data)
-        else:
+        if self.build_context.full_rebuild:
             self.backrefs_cache = {}
+            return
+        if not Path(self.backrefs_cache_file).exists():
+            self.backrefs_cache = {}
+            self.build_context.request_full_rebuild(
+                f"Back-references plugin cache file '{self.backrefs_cache_file}' does not exist")
+            return
+        data = read_cache_file(self.backrefs_cache_file)
+        try:
+            self.backrefs_cache = _normalize_loaded_cache(data)
+        except Exception as e:
+            raise CacheFileProcessingError(self.backrefs_cache_file, e) from e
 
     def _save_backrefs_cache(self):
         cache_file = Path(self.backrefs_cache_file)
