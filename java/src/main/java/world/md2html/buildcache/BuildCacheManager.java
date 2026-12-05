@@ -1,6 +1,7 @@
 package world.md2html.buildcache;
 
 import world.md2html.options.model.Document;
+import world.md2html.utils.CacheFileProcessingError;
 import world.md2html.utils.Logging;
 import world.md2html.utils.Utils;
 
@@ -17,7 +18,7 @@ import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 
 public class BuildCacheManager {
@@ -34,18 +35,38 @@ public class BuildCacheManager {
         return previousCache == null;
     }
 
-    public void initialize(String buildCacheFile, String argumentFile) throws IOException {
+    /**
+     * @param ignoreDamaged when every document is rebuilt anyway (e.g. `-f`), a build cache that
+     *                      cannot be read is logged and ignored instead of stopping the run.
+     */
+    public void initialize(String buildCacheFile, String argumentFile, boolean ignoreDamaged)
+            throws IOException {
         currentArgFileMTime = Utils.pythonLikeFileMTime(Paths.get(argumentFile));
         this.buildCacheFile = buildCacheFile;
         Path buildCacheFilePath = Paths.get(buildCacheFile);
-        
+
+        BuildCache readCache = null;
         if (Files.exists(buildCacheFilePath)) {
-            this.previousCache = OBJECT_MAPPER.readValue(buildCacheFilePath.toFile(),
-                    BuildCache.class);
+            try {
+                readCache = readCacheFile(buildCacheFile, BuildCache.class);
+            } catch (CacheFileProcessingError e) {
+                if (!ignoreDamaged) {
+                    throw e;
+                }
+                Throwable cause = e.getCause();
+                log.info("Build cache file '" + buildCacheFile + "' could not be read and was " +
+                        "ignored (" + cause.getClass().getSimpleName() + ": " +
+                        cause.getMessage() + "). Output files of removed pages are not deleted " +
+                        "in this run; to clean them up, delete all generated files and rebuild.");
+            }
+        } else {
+            log.info("Build cache file does not exist - all documents will be regenerated");
+        }
+        if (readCache != null) {
+            this.previousCache = readCache;
         } else {
             this.previousCache = getEmptyBuildCache(this.currentArgFileMTime);
             this.buildCacheFileExistedOnStart = false;
-            log.info("Build cache file does not exist - all documents will be regenerated");
         }
         this.currentCache = getEmptyBuildCache(this.currentArgFileMTime);
     }

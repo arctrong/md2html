@@ -1,5 +1,6 @@
 package world.md2html.plugins;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import world.md2html.pagemetadata.MetadataProcessingPhase;
 import world.md2html.pagemetadata.MetadataProcessingResult;
 import world.md2html.pagemetadata.PageMetadataHandlersWrapper;
 import world.md2html.plugins.PageMetadataHandler.PageMetadataException;
+import world.md2html.utils.CacheFileProcessingError;
 import world.md2html.utils.CheckedIllegalArgumentException;
 import world.md2html.utils.UniqueIndexer;
 import world.md2html.utils.UserError;
@@ -29,11 +31,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 
@@ -484,17 +488,22 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
     }
 
     private void loadBackrefsCache() {
-        Path cacheFile = Paths.get(backrefsCacheFile);
-        if (Files.exists(cacheFile)) {
-            try {
-                backrefsCache = normalizeLoadedCache(
-                        OBJECT_MAPPER.readValue(cacheFile.toFile(), Map.class));
-            } catch (IOException e) {
-                throw new RuntimeException("Error reading backrefs cache file '" +
-                        backrefsCacheFile + "'", e);
-            }
-        } else {
+        if (buildContext.isFullRebuild()) {
             backrefsCache = new HashMap<>();
+            return;
+        }
+        if (!Files.exists(Paths.get(backrefsCacheFile))) {
+            backrefsCache = new HashMap<>();
+            buildContext.requestFullRebuild("Back-references plugin cache file '" +
+                    backrefsCacheFile + "' does not exist");
+            return;
+        }
+        Map<String, Object> data = readCacheFile(backrefsCacheFile,
+                new TypeReference<Map<String, Object>>() {});
+        try {
+            backrefsCache = normalizeLoadedCache(data);
+        } catch (RuntimeException e) {
+            throw new CacheFileProcessingError(backrefsCacheFile, e);
         }
     }
 
@@ -610,13 +619,14 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
                     (List<Map<String, Object>>) sourceEntry.getValue();
             Map<String, Map<String, Object>> byInputFile = new LinkedHashMap<>();
             for (Map<String, Object> referencingPage : referencingPages) {
-                String inputFile = normalizeDependencyPath((String) referencingPage.get("input_file"));
+                String inputFile = normalizeDependencyPath(
+                        (String) requiredField(referencingPage, "input_file"));
                 Map<String, Object> normalizedPage = new HashMap<>();
                 normalizedPage.put("input_file", inputFile);
-                normalizedPage.put("output_file",
-                        normalizeDependencyPath((String) referencingPage.get("output_file")));
-                normalizedPage.put("anchor_ids",
-                        new ArrayList<>((List<String>) referencingPage.get("anchor_ids")));
+                normalizedPage.put("output_file", normalizeDependencyPath(
+                        (String) requiredField(referencingPage, "output_file")));
+                normalizedPage.put("anchor_ids", new ArrayList<>(
+                        (List<String>) requiredField(referencingPage, "anchor_ids")));
                 byInputFile.put(inputFile, normalizedPage);
             }
             if (!byInputFile.isEmpty()) {
@@ -624,6 +634,13 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
             }
         }
         return normalized;
+    }
+
+    private static Object requiredField(Map<String, Object> record, String name) {
+        if (!record.containsKey(name)) {
+            throw new NoSuchElementException("missing field '" + name + "'");
+        }
+        return record.get(name);
     }
 
     private static Map<String, Set<String>> buildReverseMapReferencesByPageFromCache(

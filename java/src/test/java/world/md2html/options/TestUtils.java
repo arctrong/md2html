@@ -14,7 +14,11 @@ import static world.md2html.options.argfile.PluginHelper.feedPluginsWithAppData;
 public class TestUtils {
 
     public static BuildContext buildContextForTest() {
-        return new BuildContext(new BuildCacheManager(), false);
+        return buildContextForTest(false);
+    }
+
+    public static BuildContext buildContextForTest(boolean fullRebuild) {
+        return new BuildContext(new BuildCacheManager(), fullRebuild);
     }
 
     public static ArgFile parseArgumentFile(String argFileString, CliOptions cliOptions)

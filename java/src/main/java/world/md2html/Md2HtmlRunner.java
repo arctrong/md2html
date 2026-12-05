@@ -153,7 +153,7 @@ public class Md2HtmlRunner {
                 throw new UserError("A build cache requires an argument file: " +
                         "the cache tracks its changes.");
             }
-            buildCache.initialize(cacheFile, argumentFile);
+            buildCache.initialize(cacheFile, argumentFile, fullRebuild);
             if (buildCache.getForceAll(argFile.getDocuments())) {
                 fullRebuild = true;
             }

@@ -1,4 +1,3 @@
-import os
 import shutil
 import time
 import unittest
@@ -13,11 +12,6 @@ OUTPUT_PAGES = tuple(f'{page}.html' for page in PAGES) + ('index_page.html',)
 ALL_INDEXED_PAGES = {'page1.html', 'page2.html'}
 
 
-# TODO Remove the condition when the fix of the bug `bug_damaged_or_missing_cache_files` (design
-#  notes) is ported to Java.
-@unittest.skipUnless(os.getenv("IMPLEMENTATION") == "py",
-                     "Skipping class because IMPLEMENTATION is not 'py'. "
-                     "Java version is not implemented yet.")
 class IndexPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
 
     @classmethod

@@ -48,7 +48,7 @@ import static org.apache.commons.text.StringEscapeUtils.escapeHtml4;
 import static world.md2html.options.argfile.ArgFileParsingHelper.completeArgFileProcessing;
 import static world.md2html.options.argfile.ArgFileParsingHelper.mergeAndCanonizeArgFileRaw;
 import static world.md2html.plugins.PluginUtils.listFromStringOrArray;
-import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER_FOR_BUILDERS;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 import static world.md2html.utils.JsonUtils.deJson;
@@ -187,19 +187,6 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                     indexData.getIndexCacheFile();
             indexDataBuilder.indexCacheFile(indexCacheFile);
             indexDataBuilder.indexCacheFileStr(indexCacheFile.toString().replace("\\", "/"));
-
-            if (Files.exists(indexCacheFile)) {
-                try {
-                    indexDataBuilder.indexCache(OBJECT_MAPPER.readValue(indexCacheFile.toFile(),
-                            new TypeReference<Map<String, List<IndexEntry>>>() {
-                            }));
-                } catch (IOException e) {
-                    throw new RuntimeException("Error reading index cache file '" + indexCacheFile
-                            + "': " + e.getMessage(), e);
-                }
-            } else {
-                indexDataBuilder.indexCache(new LinkedHashMap<>());
-            }
             newIndexData.put(marker, indexDataBuilder.build());
         }
         this.indexData = newIndexData;
@@ -214,6 +201,22 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
         this.buildContext = buildContext;
         this.options = options;
         this.plugins = plugins;
+        for (IndexData indexData : this.indexData.values()) {
+            indexData.setIndexCache(loadIndexCache(indexData));
+        }
+    }
+
+    private Map<String, List<IndexEntry>> loadIndexCache(IndexData indexData) {
+        if (buildContext.isFullRebuild()) {
+            return new LinkedHashMap<>();
+        }
+        if (!Files.exists(indexData.getIndexCacheFile())) {
+            buildContext.requestFullRebuild("Index plugin cache file '" +
+                    indexData.getIndexCacheFileStr() + "' does not exist");
+            return new LinkedHashMap<>();
+        }
+        return readCacheFile(indexData.getIndexCacheFileStr(),
+                new TypeReference<Map<String, List<IndexEntry>>>() {});
     }
 
     @Override

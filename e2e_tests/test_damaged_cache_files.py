@@ -1,4 +1,3 @@
-import os
 import shutil
 import unittest
 from pathlib import Path
@@ -17,9 +16,6 @@ STACK_TRACE_MARKER = {'py': 'Traceback (most recent call last):', 'java': '\tat 
 BACKREFS_CACHE = 'test_output/common/DamagedCacheFilesE2eTest/backrefs_cache.json'
 
 
-@unittest.skipUnless(os.getenv("IMPLEMENTATION") == "py",
-                     "Skipping class because IMPLEMENTATION is not 'py'. "
-                     "Java version is not implemented yet.")
 class DamagedCacheFilesE2eTest(unittest.TestCase):
 
     @classmethod

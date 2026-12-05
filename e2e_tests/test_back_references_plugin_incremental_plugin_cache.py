@@ -162,10 +162,6 @@ class BackReferencesPluginIncrementalPluginCacheE2eTest(unittest.TestCase):
         return output_files
 
     def step_missing_plugin_cache_keeps_back_link_of_unchanged_page(self, output_files_before):
-        # TODO Remove this condition when the fix is ported to Java.
-        if h.IMPLEMENTATION == 'java':
-            return output_files_before
-
         back_link_hrefs_before = set(self._read_def_back_link_hrefs())
 
         self.BACKREFS_CACHE_FILE.unlink()

@@ -346,7 +346,7 @@ class IncludeFilePluginTest {
     private BuildContext buildContextWithLoadedBuildCache() throws IOException {
         Path argsFile = Files.createFile(tempDir.resolve("args.json"));
         BuildCacheManager buildCache = new BuildCacheManager();
-        buildCache.initialize(cacheFile().toString(), argsFile.toString());
+        buildCache.initialize(cacheFile().toString(), argsFile.toString(), false);
         return new BuildContext(buildCache, false);
     }
 

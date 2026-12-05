@@ -14,6 +14,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.SortedSet;
@@ -73,7 +74,7 @@ class BuildCacheManagerTest {
             OBJECT_WRITER.writeValue(cacheFile.toFile(), testCache);
         }
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         assertEquals(shouldForceAll, cacheManager.getForceAll(documents));
     }
@@ -102,7 +103,7 @@ class BuildCacheManagerTest {
                     .build());
         }
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         assertEquals(shouldForceAll, cacheManager.getForceAll(testDocuments));
     }
@@ -112,7 +113,7 @@ class BuildCacheManagerTest {
         BuildCache emptyCache = BuildCache.builder().argFileMtime(500).build();
         OBJECT_WRITER.writeValue(cacheFile.toFile(), emptyCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         cacheManager.recordPrimaryDocument("input.md", "output.html", false);
         cacheManager.recordDependency("input.md", "included.txt");
@@ -138,7 +139,7 @@ class BuildCacheManagerTest {
 
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         cacheManager.recordPrimaryDocument("input.md", "output.html", true);
 
@@ -156,7 +157,7 @@ class BuildCacheManagerTest {
         BuildCache emptyCache = BuildCache.builder().argFileMtime(500).build();
         OBJECT_WRITER.writeValue(cacheFile.toFile(), emptyCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         cacheManager.recordDerivedDocumentForPrimary("input.md", "generated.html");
 
@@ -173,7 +174,7 @@ class BuildCacheManagerTest {
         BuildCache emptyCache = BuildCache.builder().argFileMtime(500.0).build();
         OBJECT_WRITER.writeValue(cacheFile.toFile(), emptyCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         cacheManager.recordStandaloneDerivedDocument("index.html");
 
@@ -206,7 +207,7 @@ class BuildCacheManagerTest {
 
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
         cacheManager.recordPrimaryDocument("input.md", keepFile.toString(), false);
 
         cacheManager.deleteObsoleteFiles();
@@ -218,7 +219,7 @@ class BuildCacheManagerTest {
 
     @Test
     void saveBuildCache() throws IOException {
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
         cacheManager.recordPrimaryDocument("doc1.md", "doc1.html", false);
         cacheManager.recordDerivedDocumentForPrimary("doc1.md", "my_code.html");
 
@@ -235,7 +236,7 @@ class BuildCacheManagerTest {
 
     @Test
     void fullCacheWorkflow_simple() throws IOException {
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
         cacheManager.recordPrimaryDocument("doc1.md", "doc1.html", false);
         cacheManager.recordDerivedDocumentForPrimary("doc1.md", "my_code.html");
         cacheManager.deleteObsoleteFiles();
@@ -264,7 +265,7 @@ class BuildCacheManagerTest {
 
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         cacheManager.recordPrimaryDocument("doc1.md", "doc1.html", false);
         cacheManager.recordDerivedDocumentForPrimary("doc1.md", "my_code.html");
@@ -290,7 +291,7 @@ class BuildCacheManagerTest {
 
     @Test
     void recordDependency_writesIntoDocumentRecord() throws IOException {
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
         cacheManager.recordDependency("input.md", "dep1.txt");
         cacheManager.recordDependency("input.md", "dep2.txt");
         cacheManager.recordDependency("other.md", "other_dep.txt");
@@ -317,7 +318,7 @@ class BuildCacheManagerTest {
         previousCache.getPrimaryDocuments().put("input.md", prevDoc);
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         assertTrue(cacheManager.hasStaleDependencies("input.md", 200));
     }
@@ -335,7 +336,7 @@ class BuildCacheManagerTest {
         previousCache.getPrimaryDocuments().put("input.md", prevDoc);
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         assertFalse(cacheManager.hasStaleDependencies("input.md", 200));
     }
@@ -347,7 +348,7 @@ class BuildCacheManagerTest {
                 PrimaryDocumentInfo.builder().outputFile("output.html").build());
         OBJECT_WRITER.writeValue(cacheFile.toFile(), previousCache);
 
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
 
         assertFalse(cacheManager.hasStaleDependencies("input.md", 200));
     }
@@ -359,7 +360,7 @@ class BuildCacheManagerTest {
 
     @Test
     void saveBuildCache_sortsDependencies() throws IOException {
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
+        cacheManager.initialize(cacheFile.toString(), argsFile.toString(), false);
         cacheManager.recordPrimaryDocument("input.md", "output.html", false);
         cacheManager.recordDependency("input.md", "b.txt");
         cacheManager.recordDependency("input.md", "a.txt");
