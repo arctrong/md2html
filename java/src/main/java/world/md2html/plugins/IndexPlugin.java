@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.javatuples.Pair;
 import world.md2html.Md2Html;
-import world.md2html.buildcache.BuildCacheManager;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
@@ -59,11 +59,7 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
 
     private static final Logger log = Logging.getLogger();
 
-    private final BuildCacheManager buildCacheManager;
-
-    public IndexPlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
+    private BuildContext buildContext;
 
     // TODO Consider using Jackson object mapper
     // TODO Remove all getters and setters and use direct field access. This is a nested class
@@ -213,7 +209,9 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         this.options = options;
         this.plugins = plugins;
     }
@@ -260,9 +258,9 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                             indexData.getDocument().getOutput());
                 }
                 // TODO Called two times, need to revise, and probably to centralize this logic
-                buildCacheManager.recordStandaloneDerivedDocument(
+                buildContext.getBuildCache().recordStandaloneDerivedDocument(
                         indexData.getDocument().getOutput());
-                buildCacheManager.recordStandaloneDerivedDocument(
+                buildContext.getBuildCache().recordStandaloneDerivedDocument(
                         indexData.getIndexCacheFileStr());
                 continue;
             }
@@ -283,11 +281,11 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                 throw new RuntimeException("Error opening index cache file for writing: "
                         + indexData.getIndexCacheFile(), e);
             }
-            buildCacheManager.recordStandaloneDerivedDocument(
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(
                     indexData.getIndexCacheFileStr());
 
             // TODO Called two times, need to revise, and probably to centralize this logic
-            buildCacheManager.recordStandaloneDerivedDocument(
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(
                     indexData.getDocument().getOutput());
 
             if (log.isLoggable(Level.INFO)) {

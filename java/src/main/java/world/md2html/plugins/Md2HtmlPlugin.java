@@ -1,6 +1,7 @@
 package world.md2html.plugins;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.CliOptions;
 import world.md2html.options.model.Document;
@@ -41,7 +42,8 @@ public interface Md2HtmlPlugin {
     }
 
     default void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                               PageMetadataHandlersWrapper metadataHandlers) {
+                               PageMetadataHandlersWrapper metadataHandlers,
+                               BuildContext buildContext) {
     }
 
     /**

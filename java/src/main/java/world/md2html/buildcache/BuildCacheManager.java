@@ -24,7 +24,6 @@ public class BuildCacheManager {
 
     private static final Logger log = Logging.getLogger();
 
-    private boolean initialized = false;
     private BuildCache previousCache;
     private BuildCache currentCache;
     private double currentArgFileMTime = -1.0;
@@ -32,28 +31,10 @@ public class BuildCacheManager {
     private boolean buildCacheFileExistedOnStart = true;
 
     private boolean isDisabled() {
-        if (!initialized) {
-            throw new IllegalStateException("BuildCacheManager used before initialization.");
-        }
         return previousCache == null;
     }
 
-    public void initializeDisabled() {
-        // This trick is used to fail-fast when the predefined execution order is broken.
-        // Plugins and probably some other code may potentially start using the instance
-        // of this class before it's initialized. As an uninitialized instance is fully
-        // functional, the error may be raised too late or even cause silent incorrect
-        // behavior.
-        // TODO Revise the application workflow to provide a clean separation of
-        //  the context setup (CLI and arg file parsing) and the main work
-        //  (docs generation).
-        initialized = true;
-    }
-
     public void initialize(String buildCacheFile, String argumentFile) throws IOException {
-        if (initialized) {
-            throw new IllegalStateException("BuildCacheManager is already initialized.");
-        }
         currentArgFileMTime = Utils.pythonLikeFileMTime(Paths.get(argumentFile));
         this.buildCacheFile = buildCacheFile;
         Path buildCacheFilePath = Paths.get(buildCacheFile);
@@ -67,7 +48,6 @@ public class BuildCacheManager {
             log.info("Build cache file does not exist - all documents will be regenerated");
         }
         this.currentCache = getEmptyBuildCache(this.currentArgFileMTime);
-        initialized = true;
     }
 
     public boolean getForceAll(List<Document> documents) {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import lombok.AllArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.Document;
 import world.md2html.options.model.SessionOptions;
@@ -83,7 +84,8 @@ public class ReplacePlugin extends AbstractMd2HtmlPlugin implements PageMetadata
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
         this.metadataHandlers = metadataHandlers;
     }
 

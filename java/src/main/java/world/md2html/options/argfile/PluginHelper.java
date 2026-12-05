@@ -1,9 +1,8 @@
 package world.md2html.options.argfile;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import world.md2html.BuildContext;
 import world.md2html.Constants;
-import world.md2html.Md2HtmlContext;
-import world.md2html.buildcache.BuildCacheManager;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
 import world.md2html.options.model.Document;
@@ -16,7 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
+import java.util.function.Supplier;
 
 public class PluginHelper {
 
@@ -25,21 +24,15 @@ public class PluginHelper {
 
     public static Map<String, Md2HtmlPlugin> instantiatePlugins(
             Map<String, JsonNode> pluginNodes) throws ArgFileParseException {
-        return instantiatePlugins(pluginNodes, Md2HtmlContext.getBuildCacheManager());
-    }
-
-    public static Map<String, Md2HtmlPlugin> instantiatePlugins(
-            Map<String, JsonNode> pluginNodes, BuildCacheManager buildCacheManager)
-            throws ArgFileParseException {
 
         Map<String, Md2HtmlPlugin> instantiatedPlugins = new HashMap<>();
 
         for (Map.Entry<String, JsonNode> pluginEntry : pluginNodes.entrySet()) {
-            Function<BuildCacheManager, Md2HtmlPlugin> pluginProvider =
+            Supplier<Md2HtmlPlugin> pluginProvider =
                     Constants.PLUGIN_PROVIDERS.get(pluginEntry.getKey());
             if (pluginProvider != null) {
                 try {
-                    Md2HtmlPlugin plugin = pluginProvider.apply(buildCacheManager);
+                    Md2HtmlPlugin plugin = pluginProvider.get();
                     plugin.acceptData(pluginEntry.getValue());
                     instantiatedPlugins.put(pluginEntry.getKey(), plugin);
                 } catch (ArgFileParseException e) {
@@ -106,11 +99,10 @@ public class PluginHelper {
         return nonBlankPlugins;
     }
 
-    public static void feedPluginsWithAppData(Map<String, Md2HtmlPlugin> plugins,
-                                              ArgFile arguments) {
-        for (Md2HtmlPlugin plugin : plugins.values()) {
+    public static void feedPluginsWithAppData(ArgFile arguments, BuildContext buildContext) {
+        for (Md2HtmlPlugin plugin : arguments.getPlugins()) {
             plugin.acceptAppData(arguments.getOptions(), arguments.getPlugins(),
-                    arguments.getMetadataHandlers());
+                    arguments.getMetadataHandlers(), buildContext);
         }
     }
 }

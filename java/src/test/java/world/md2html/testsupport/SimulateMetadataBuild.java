@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static world.md2html.options.TestUtils.buildContextForTest;
 import static world.md2html.options.TestUtils.parseArgumentFile;
 
 @UtilityClass
@@ -37,7 +38,7 @@ public final class SimulateMetadataBuild {
         }
         SessionOptions options = SessionOptions.builder().build();
         for (Md2HtmlPlugin plugin : plugins) {
-            plugin.acceptAppData(options, plugins, metadataHandlers);
+            plugin.acceptAppData(options, plugins, metadataHandlers, buildContextForTest());
         }
         return metadataHandlers;
     }

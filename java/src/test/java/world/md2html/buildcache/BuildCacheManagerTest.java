@@ -21,7 +21,6 @@ import java.util.SortedSet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
@@ -46,19 +45,12 @@ class BuildCacheManagerTest {
 
     @Test
     void noOp_whenDisabled() {
-        cacheManager.initializeDisabled();
         cacheManager.recordPrimaryDocument("input.md", "output.html", false);
         cacheManager.recordDerivedDocumentForPrimary("input.md", "generated.html");
         cacheManager.recordStandaloneDerivedDocument("index.html");
 
         // Should not throw exceptions and should not create cache file
         assertFalse(Files.exists(cacheFile));
-    }
-
-    @Test
-    void shouldRaiseException_whenUninitialized() {
-        assertThrows(IllegalStateException.class, () ->
-                cacheManager.recordPrimaryDocument("input.md", "output.html", false));
     }
 
     @ParameterizedTest
@@ -362,8 +354,6 @@ class BuildCacheManagerTest {
 
     @Test
     void hasStaleDependencies_noOpWithoutCache() {
-        cacheManager.initializeDisabled();
-
         assertFalse(cacheManager.hasStaleDependencies("input.md", 200));
     }
 

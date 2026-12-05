@@ -23,15 +23,13 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import static world.md2html.options.argfile.ArgFileParsingHelper.readArgumentFileNode;
+import static world.md2html.options.argfile.PluginHelper.feedPluginsWithAppData;
 import static world.md2html.utils.Utils.formatNanoSeconds;
 import static world.md2html.utils.Utils.readStringFromCommentedFile;
 
 public class Md2HtmlRunner {
 
     private static final Logger log = Logging.getLogger();
-
-    private static final BuildCacheManager buildCacheManager =
-            Md2HtmlContext.getBuildCacheManager();
 
     public static void main(String[] args) throws Exception {
         try {
@@ -84,25 +82,14 @@ public class Md2HtmlRunner {
 
         Logging.init(argFile.getOptions().isVerbose());
 
-        if (argFile.getOptions().getCacheFile() != null) {
-            // Theoretically `argumentFile` may be null if it's specified in the CL.
-            // But this is intended for E2E tests. In the main scenario the cache file
-            // is specified in the argument file, so `argumentFile` is always present.
-            // Scenario with CL only needs further consideration to decide what to do
-            // in this case.
-            if (argumentFile == null) {
-                throw new UserError("Cache file specified but no argument file provided. " +
-                        "Argument file must exist if cache file is used.");
+        BuildContext buildContext = createBuildContext(argFile, argumentFile);
+        feedPluginsWithAppData(argFile, buildContext);
+        if (buildContext.isFullRebuild()) {
+            for (Document doc : argFile.getDocuments()) {
+                doc.setForce(true);
             }
-            buildCacheManager.initialize(argFile.getOptions().getCacheFile(), argumentFile);
-            if (buildCacheManager.getForceAll(argFile.getDocuments())) {
-                for (Document doc : argFile.getDocuments()) {
-                    doc.setForce(true);
-                }
-            }
-        } else {
-            buildCacheManager.initializeDisabled();
         }
+        BuildCacheManager buildCache = buildContext.getBuildCache();
 
         PageMetadataHandlersWrapper metadataHandlersWrapper =
                 PageMetadataHandlersWrapper.fromPlugins(argFile.getPlugins());
@@ -112,7 +99,7 @@ public class Md2HtmlRunner {
         for (Document doc : argFile.getDocuments()) {
             try {
                 Md2Html.execute(doc, argFile.getPlugins(), metadataHandlersWrapper,
-                        argFile.getOptions(), deferredPages);
+                        argFile.getOptions(), deferredPages, buildCache);
             } catch(UserError ue) {
                 throw new UserError("Error processing input file '" + doc.getInput() +
                         "': " + ue.getClass().getSimpleName() + ": " + ue.getMessage());
@@ -138,8 +125,8 @@ public class Md2HtmlRunner {
 
         if (argFile.getOptions().getCacheFile() != null) {
             try {
-                buildCacheManager.deleteObsoleteFiles();
-                buildCacheManager.saveBuildCache();
+                buildCache.deleteObsoleteFiles();
+                buildCache.saveBuildCache();
             } catch (IOException e) {
                 throw new UserError("Error saving build cache: " + e.getMessage());
             }
@@ -149,5 +136,23 @@ public class Md2HtmlRunner {
             long end = System.nanoTime();
             log.info("Finished in: " + formatNanoSeconds(end - start));
         }
+    }
+
+    static BuildContext createBuildContext(ArgFile argFile, String argumentFile)
+            throws IOException {
+        boolean fullRebuild = argFile.getDocuments().stream().allMatch(Document::isForce);
+        BuildCacheManager buildCache = new BuildCacheManager();
+        String cacheFile = argFile.getOptions().getCacheFile();
+        if (cacheFile != null) {
+            if (argumentFile == null) {
+                throw new UserError("A build cache requires an argument file: " +
+                        "the cache tracks its changes.");
+            }
+            buildCache.initialize(cacheFile, argumentFile);
+            if (buildCache.getForceAll(argFile.getDocuments())) {
+                fullRebuild = true;
+            }
+        }
+        return new BuildContext(buildCache, fullRebuild);
     }
 }

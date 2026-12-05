@@ -2,6 +2,7 @@ package world.md2html.plugins;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import world.md2html.BuildContext;
 import world.md2html.buildcache.BuildCache;
 import world.md2html.buildcache.BuildCacheManager;
 import world.md2html.options.argfile.ArgFileParseException;
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.SortedSet;
@@ -337,22 +339,27 @@ class IncludeFilePluginTest {
     @TempDir
     Path tempDir;
 
+    private Path cacheFile() {
+        return tempDir.resolve("cache.json");
+    }
+
+    private BuildContext buildContextWithLoadedBuildCache() throws IOException {
+        Path argsFile = Files.createFile(tempDir.resolve("args.json"));
+        BuildCacheManager buildCache = new BuildCacheManager();
+        buildCache.initialize(cacheFile().toString(), argsFile.toString());
+        return new BuildContext(buildCache, false);
+    }
+
     private SortedSet<String> getSavedDependencies(BuildCacheManager cacheManager,
-            Path cacheFile, String inputFile) throws IOException {
+            String inputFile) throws IOException {
         cacheManager.saveBuildCache();
-        BuildCache savedCache = OBJECT_MAPPER.readValue(cacheFile.toFile(), BuildCache.class);
+        BuildCache savedCache = OBJECT_MAPPER.readValue(cacheFile().toFile(), BuildCache.class);
         return savedCache.getPrimaryDocuments().get(inputFile).getDependencies();
     }
 
     @Test
     public void test_recordsIncludeDependencies() throws Exception {
-        Path cacheFile = tempDir.resolve("cache.json");
-        Path argsFile = tempDir.resolve("args.json");
-        Files.createFile(argsFile);
-
-        BuildCacheManager cacheManager = new BuildCacheManager();
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
-
+        BuildContext buildContext = buildContextWithLoadedBuildCache();
         String rootDir = THIS_DIR + "for_include_file_plugin_test/";
         ArgFile argFile = parseArgumentFile(
                 "{\"documents\": [{\"input\": \"page.txt\", \"output\": \"page.html\"}], " +
@@ -360,26 +367,22 @@ class IncludeFilePluginTest {
                 "\"include-file\": [" +
                 "    {\"markers\": [\"marker1\"], " +
                 "     \"root-dir\": \"" + rootDir + "\"}" +
-                "]}}", DUMMY_CLI_OPTIONS, cacheManager);
+                "]}}", DUMMY_CLI_OPTIONS, buildContext);
         Document doc = argFile.getDocuments().get(0);
         PageMetadataHandlersWrapper metadataHandlers = argFile.getMetadataHandlers();
+        BuildCacheManager cacheManager = buildContext.getBuildCache();
 
         cacheManager.recordPrimaryDocument(doc.getInput(), doc.getOutput(), false);
         metadataHandlers.applyMetadataHandlers("before <!--marker1 code1.txt --> after", doc);
 
-        assertEquals(new HashSet<>(Arrays.asList(rootDir.replace("\\", "/") + "code1.txt")),
-                getSavedDependencies(cacheManager, cacheFile, "page.txt"));
+        assertEquals(
+                new HashSet<>(Collections.singletonList(rootDir.replace("\\", "/") + "code1.txt")),
+                getSavedDependencies(cacheManager, "page.txt"));
     }
 
     @Test
     public void test_recordsRecursiveIncludeDependencies() throws Exception {
-        Path cacheFile = tempDir.resolve("cache.json");
-        Path argsFile = tempDir.resolve("args.json");
-        Files.createFile(argsFile);
-
-        BuildCacheManager cacheManager = new BuildCacheManager();
-        cacheManager.initialize(cacheFile.toString(), argsFile.toString());
-
+        BuildContext buildContext = buildContextWithLoadedBuildCache();
         String rootDir = THIS_DIR + "for_include_file_plugin_test/";
         ArgFile argFile = parseArgumentFile(
                 "{\"documents\": [{\"input\": \"page.txt\", \"output\": \"page.html\"}], " +
@@ -388,9 +391,10 @@ class IncludeFilePluginTest {
                 "    {\"markers\": [\"include\"], " +
                 "     \"root-dir\": \"" + rootDir + "\"," +
                 "     \"recursive\": true}" +
-                "]}}", DUMMY_CLI_OPTIONS, cacheManager);
+                "]}}", DUMMY_CLI_OPTIONS, buildContext);
         Document doc = argFile.getDocuments().get(0);
         PageMetadataHandlersWrapper metadataHandlers = argFile.getMetadataHandlers();
+        BuildCacheManager cacheManager = buildContext.getBuildCache();
 
         cacheManager.recordPrimaryDocument(doc.getInput(), doc.getOutput(), false);
         metadataHandlers.applyMetadataHandlers("before <!--include recursive1.txt --> after", doc);
@@ -399,6 +403,6 @@ class IncludeFilePluginTest {
         assertEquals(new HashSet<>(Arrays.asList(
                 normalizedRoot + "recursive1.txt",
                 normalizedRoot + "recursive.txt"
-        )), getSavedDependencies(cacheManager, cacheFile, "page.txt"));
+        )), getSavedDependencies(cacheManager, "page.txt"));
     }
 }

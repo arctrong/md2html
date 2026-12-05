@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ValueNode;
 import com.networknt.schema.JsonSchema;
 import world.md2html.Md2Html;
-import world.md2html.buildcache.BuildCacheManager;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
@@ -53,11 +53,7 @@ public class WrapCodePlugin extends AbstractMd2HtmlPlugin implements PageMetadat
 
     private static final Logger log = Logging.getLogger();
 
-    private final BuildCacheManager buildCacheManager;
-
-    public WrapCodePlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
+    private BuildContext buildContext;
 
     private static class WrapCodeData {
         private String style = "";
@@ -156,7 +152,9 @@ public class WrapCodePlugin extends AbstractMd2HtmlPlugin implements PageMetadat
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         this.options = options;
         this.plugins = plugins;
     }
@@ -253,7 +251,8 @@ public class WrapCodePlugin extends AbstractMd2HtmlPlugin implements PageMetadat
 
             // TODO Though this is not called multiple times here, it's probably good to centralize
             //  this logic
-            buildCacheManager.recordDerivedDocumentForPrimary(document.getInput(), outputFileStr);
+            buildContext.getBuildCache().recordDerivedDocumentForPrimary(document.getInput(),
+                    outputFileStr);
 
             this.processedCache.put(cacheKey, outputFileStr);
         }

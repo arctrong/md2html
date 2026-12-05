@@ -3,6 +3,7 @@ package world.md2html.plugins;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import world.md2html.BuildContext;
 import world.md2html.buildcache.BuildCacheManager;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.Document;
@@ -105,7 +106,7 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         private final String anchorId;
     }
 
-    private final BuildCacheManager buildCacheManager;
+    private BuildContext buildContext;
 
     private final Map<String, Definition> definitions = new HashMap<>();
     private final Map<String, Map<String, List<Reference>>> references = new HashMap<>();
@@ -119,10 +120,6 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
     private final Map<String, Set<String>> reverseMapDefinitionsByPage = new HashMap<>();
     private final Map<String, Set<String>> reverseMapReferencesByPage = new HashMap<>();
     private final List<PageMetadataHandlerInfo> handlerInfos = new ArrayList<>();
-
-    public BackReferencesPlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
 
     @Override
     public void acceptData(JsonNode data) throws ArgFileParseException {
@@ -177,7 +174,9 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         if (isBackrefsCacheEnabled()) {
             loadBackrefsCache();
             pruneBackrefsCache();
@@ -215,13 +214,14 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         }
         if (isBackrefsCacheEnabled()) {
             saveBackrefsCache();
-            buildCacheManager.recordStandaloneDerivedDocument(backrefsCacheFile);
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(backrefsCacheFile);
         }
     }
 
     private void recordDependencyPair(PageLocation refPage, PageLocation defPage) {
-        buildCacheManager.recordDependency(refPage.getInputFile(), defPage.getInputFile());
-        buildCacheManager.recordDependency(defPage.getInputFile(), refPage.getInputFile());
+        BuildCacheManager buildCache = buildContext.getBuildCache();
+        buildCache.recordDependency(refPage.getInputFile(), defPage.getInputFile());
+        buildCache.recordDependency(defPage.getInputFile(), refPage.getInputFile());
     }
 
     private class DefMetadataHandler implements PageMetadataHandler {

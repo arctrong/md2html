@@ -2,6 +2,7 @@ package world.md2html.plugins.testsupport;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.lang3.StringUtils;
+import world.md2html.BuildContext;
 import world.md2html.options.model.Document;
 import world.md2html.options.model.SessionOptions;
 import world.md2html.pagemetadata.MetadataProcessingPhase;
@@ -59,7 +60,8 @@ public class RecursiveExpandTestPlugin implements Md2HtmlPlugin, PageMetadataHan
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
         this.metadataHandlers = metadataHandlers;
     }
 
