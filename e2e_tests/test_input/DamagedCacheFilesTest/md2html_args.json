@@ -1,0 +1,26 @@
+{
+    "options": {
+        "verbose": false
+    },
+    "default": {
+        "template": "test_input/DamagedCacheFilesTest/template.html",
+        "verbose": false,
+        "link-css": [
+            "common_styles.css",
+            "test_input/DamagedCacheFilesTest/custom.css"
+        ]
+    },
+    "documents": [
+        { "input": "def.txt", "output": "def.html" },
+        { "input": "ref1.txt", "output": "ref1.html" }
+    ],
+    "plugins": {
+        "back-references": {
+            "cache": "test_output/common/DamagedCacheFilesE2eTest/backrefs_cache.json"
+        },
+        "index": {
+            "index": { "output": "index_page.html", "title": "Index",
+                "index-cache": "index_cache.json", "index-cache-relative": true }
+        }
+    }
+}

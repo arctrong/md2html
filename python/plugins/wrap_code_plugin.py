@@ -2,10 +2,10 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, Union, Optional
 
 from argument_file_utils import complete_arguments_processing, merge_and_canonize_argument_file
-from build_cache import build_cache_manager
+from build_context import BuildContext
 from cli_arguments_utils import CliArgDataObject
 from models.document import Document
 from models.options import Options
@@ -32,6 +32,7 @@ class WrapCodePlugin(Md2HtmlPlugin):
 
     def __init__(self):
         super().__init__()
+        self.build_context: Optional[BuildContext] = None
         self.data: Dict[str, WrapCodeData] = {}
         self.processed_cache: Dict[str, str] = {}
         self.plugins_for_output = []
@@ -79,7 +80,8 @@ class WrapCodePlugin(Md2HtmlPlugin):
         return not bool(self.data)
 
     def accept_app_data(self, plugins: list, options: Options,
-                        metadata_handlers: PageMetadataHandlers):
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
+        self.build_context = build_context
         self.plugins_for_output = plugins
         self.app_options = options
 
@@ -143,8 +145,8 @@ class WrapCodePlugin(Md2HtmlPlugin):
 
             # TODO Though this is not called multiple times here, it's probably good to centralize
             #  this logic
-            build_cache_manager.record_derived_document_for_primary(doc.input_file,
-                                                                    output_file_str)
+            self.build_context.build_cache.record_derived_document_for_primary(
+                doc.input_file, output_file_str)
 
             self.processed_cache[cache_key] = output_file_str
 

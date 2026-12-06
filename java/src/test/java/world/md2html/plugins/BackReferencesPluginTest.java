@@ -24,6 +24,7 @@ import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -475,26 +476,39 @@ class BackReferencesPluginTest {
     @Test
     void firstRun_whenCacheEnabled_createsCacheFile() throws Exception {
         String cacheFile = cacheFilePath("back_refs_cache.json");
+        // `ref_b` comes before `ref_a` in the document list: the cache must list records sorted
+        // by input path. `ref_b` uses backslash paths: the cache must have forward slashes
+        // (argument-file parsing already converts them; this checks the outcome).
         String argFileStr =
                 "{\"documents\": ["
                 + "  {\"input\": \"def.txt\", \"output\": \"def.html\"},"
-                + "  {\"input\": \"ref.txt\", \"output\": \"ref.html\"}"
+                + "  {\"input\": \"pages\\\\ref_b.txt\", \"output\": \"pages\\\\ref_b.html\"},"
+                + "  {\"input\": \"pages/ref_a.txt\", \"output\": \"pages/ref_a.html\"}"
                 + "], \"plugins\": {\"back-references\": {"
                 + "\"cache\": \"" + cacheFile + "\""
                 + "}}}";
         SimulateMetadataBuildResult result = simulateBuild(argFileStr, Arrays.asList(
-                new AbstractMap.SimpleEntry<>(0, "<!--refdef foo Foo display-->"),
-                new AbstractMap.SimpleEntry<>(1, "See <!--ref foo-->.")));
+                new AbstractMap.SimpleEntry<>(0,
+                        "<!--refdef foo Foo display--> <!--refdef bar Bar display-->"),
+                new AbstractMap.SimpleEntry<>(1,
+                        "See <!--ref foo-->, <!--ref bar--> and <!--ref foo--> again."),
+                new AbstractMap.SimpleEntry<>(2, "See <!--ref foo-->.")));
         findSinglePlugin(result.getPlugins()).finalizePlugin();
 
         Path cachePath = Paths.get(cacheFile);
         assertTrue(Files.exists(cachePath));
         Map<String, List<Map<String, Object>>> saved = OBJECT_MAPPER.readValue(cachePath.toFile(),
                 new TypeReference<Map<String, List<Map<String, Object>>>>() {});
-        assertThat(saved.keySet(), contains("foo"));
-        assertEquals("ref.txt", saved.get("foo").get(0).get("input_file"));
-        assertEquals(Collections.singletonList("backref_ref_foo"),
-                saved.get("foo").get(0).get("anchor_ids"));
+        Map<String, List<Map<String, Object>>> expected = new HashMap<>();
+        expected.put("bar", Collections.singletonList(
+                cacheRecord("pages/ref_b.txt", "pages/ref_b.html", "backref_ref_bar")));
+        expected.put("foo", Arrays.asList(
+                cacheRecord("pages/ref_a.txt", "pages/ref_a.html", "backref_ref_foo"),
+                cacheRecord("pages/ref_b.txt", "pages/ref_b.html",
+                        "backref_ref_foo", "backref_ref_foo_1")));
+        assertEquals(expected, saved);
+        // Map equality ignores key order; source codes are also written sorted.
+        assertThat(saved.keySet(), contains("bar", "foo"));
     }
 
     @Test
@@ -520,9 +534,42 @@ class BackReferencesPluginTest {
 
         assertEquals(
                 "<a name=\"backref_def_foo\"></a><span class=\"ref-def\">[foo]</span> Foo display"
-                        + "<sup><a class=\"ref\" href=\"ref2.html#backref_ref_foo\">1</a>, "
-                        + "<a class=\"ref\" href=\"ref1.html#backref_ref_foo\">2</a></sup>",
+                        + "<sup><a class=\"ref\" href=\"ref1.html#backref_ref_foo\">1</a>, "
+                        + "<a class=\"ref\" href=\"ref2.html#backref_ref_foo\">2</a></sup>",
                 result.getOutput().get(0));
+    }
+
+    @Test
+    void secondRun_backLinksFollowDocumentOrder() throws Exception {
+        String cacheFile = cacheFilePath("back_refs_cache.json");
+        // Document order differs from the cache file's order (sorted by input path).
+        String argFileStr =
+                "{\"documents\": ["
+                + "  {\"input\": \"def.txt\", \"output\": \"def.html\"},"
+                + "  {\"input\": \"z_ref.txt\", \"output\": \"z_ref.html\"},"
+                + "  {\"input\": \"m_ref.txt\", \"output\": \"m_ref.html\"},"
+                + "  {\"input\": \"a_ref.txt\", \"output\": \"a_ref.html\"}"
+                + "], \"plugins\": {\"back-references\": {"
+                + "\"cache\": \"" + cacheFile + "\""
+                + "}}}";
+        List<Map.Entry<Integer, String>> pages = Arrays.asList(
+                new AbstractMap.SimpleEntry<>(0, "<!--refdef foo Foo display-->"),
+                new AbstractMap.SimpleEntry<>(1, "See <!--ref foo--> and <!--ref foo--> again."),
+                new AbstractMap.SimpleEntry<>(2, "See <!--ref foo-->."),
+                new AbstractMap.SimpleEntry<>(3, "See <!--ref foo-->."));
+        SimulateMetadataBuildResult firstRun = simulateBuild(argFileStr, pages);
+        findSinglePlugin(firstRun.getPlugins()).finalizePlugin();
+        String expected =
+                "<a name=\"backref_def_foo\"></a><span class=\"ref-def\">[foo]</span> Foo display"
+                + "<sup><a class=\"ref\" href=\"z_ref.html#backref_ref_foo\">1</a>, "
+                + "<a class=\"ref\" href=\"z_ref.html#backref_ref_foo_1\">2</a>, "
+                + "<a class=\"ref\" href=\"m_ref.html#backref_ref_foo\">3</a>, "
+                + "<a class=\"ref\" href=\"a_ref.html#backref_ref_foo\">4</a></sup>";
+        assertEquals(expected, firstRun.getOutput().get(0));
+
+        SimulateMetadataBuildResult secondRun = simulateBuild(argFileStr,
+                Arrays.asList(pages.get(2), pages.get(0)));
+        assertEquals(expected, secondRun.getOutput().get(0));
     }
 
     @Test
@@ -549,6 +596,47 @@ class BackReferencesPluginTest {
                         + "<sup><a class=\"ref\" href=\"ref.html#backref_ref_foo\">1</a>, "
                         + "<a class=\"ref\" href=\"ref.html#backref_ref_foo_1\">2</a></sup>",
                 result.getOutput().get(0));
+    }
+
+    @Test
+    void secondRun_ifRefPageSwitchesRef_thenOldDefDropsBackLinkAndCacheEntry() throws Exception {
+        String cacheFile = cacheFilePath("back_refs_cache.json");
+        String argFileStr =
+                "{\"documents\": ["
+                + "  {\"input\": \"def_foo.txt\", \"output\": \"def_foo.html\"},"
+                + "  {\"input\": \"def_bar.txt\", \"output\": \"def_bar.html\"},"
+                + "  {\"input\": \"ref.txt\", \"output\": \"ref.html\"}"
+                + "], \"plugins\": {\"back-references\": {"
+                + "\"cache\": \"" + cacheFile + "\""
+                + "}}}";
+        findSinglePlugin(simulateBuild(argFileStr, Arrays.asList(
+                new AbstractMap.SimpleEntry<>(0, "<!--refdef foo Foo display-->"),
+                new AbstractMap.SimpleEntry<>(1, "<!--refdef bar Bar display-->"),
+                new AbstractMap.SimpleEntry<>(2, "See <!--ref foo-->."))).getPlugins())
+                .finalizePlugin();
+
+        SimulateMetadataBuildResult result = simulateBuild(argFileStr, Arrays.asList(
+                new AbstractMap.SimpleEntry<>(0, "<!--refdef foo Foo display-->"),
+                new AbstractMap.SimpleEntry<>(1, "<!--refdef bar Bar display-->"),
+                new AbstractMap.SimpleEntry<>(2, "See <!--ref bar-->.")));
+        findSinglePlugin(result.getPlugins()).finalizePlugin();
+
+        assertEquals(
+                "<a name=\"backref_def_foo\"></a><span class=\"ref-def\">[foo]</span> Foo display"
+                        + "<sup></sup>",
+                result.getOutput().get(0));
+        assertEquals(
+                "<a name=\"backref_def_bar\"></a><span class=\"ref-def\">[bar]</span> Bar display"
+                        + "<sup><a class=\"ref\" href=\"ref.html#backref_ref_bar\">1</a></sup>",
+                result.getOutput().get(1));
+
+        Map<String, List<Map<String, Object>>> saved = OBJECT_MAPPER.readValue(
+                Paths.get(cacheFile).toFile(),
+                new TypeReference<Map<String, List<Map<String, Object>>>>() {});
+        assertEquals(
+                Collections.singletonMap("bar", Collections.singletonList(
+                        cacheRecord("ref.txt", "ref.html", "backref_ref_bar"))),
+                saved);
     }
 
     @Test
@@ -592,6 +680,15 @@ class BackReferencesPluginTest {
                 .map(entry -> (String) entry.get("input_file"))
                 .collect(Collectors.toList());
         assertEquals(Collections.singletonList("ref1.txt"), inputFiles);
+    }
+
+    private static Map<String, Object> cacheRecord(String inputFile, String outputFile,
+            String... anchorIds) {
+        Map<String, Object> record = new HashMap<>();
+        record.put("input_file", inputFile);
+        record.put("output_file", outputFile);
+        record.put("anchor_ids", Arrays.asList(anchorIds));
+        return record;
     }
 
     private String cacheFilePath(String fileName) {

@@ -1,6 +1,7 @@
 package world.md2html.buildcache;
 
 import world.md2html.options.model.Document;
+import world.md2html.utils.CacheFileProcessingError;
 import world.md2html.utils.Logging;
 import world.md2html.utils.Utils;
 
@@ -17,14 +18,13 @@ import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 
 public class BuildCacheManager {
 
     private static final Logger log = Logging.getLogger();
 
-    private boolean initialized = false;
     private BuildCache previousCache;
     private BuildCache currentCache;
     private double currentArgFileMTime = -1.0;
@@ -32,42 +32,43 @@ public class BuildCacheManager {
     private boolean buildCacheFileExistedOnStart = true;
 
     private boolean isDisabled() {
-        if (!initialized) {
-            throw new IllegalStateException("BuildCacheManager used before initialization.");
-        }
         return previousCache == null;
     }
 
-    public void initializeDisabled() {
-        // This trick is used to fail-fast when the predefined execution order is broken.
-        // Plugins and probably some other code may potentially start using the instance
-        // of this class before it's initialized. As an uninitialized instance is fully
-        // functional, the error may be raised too late or even cause silent incorrect
-        // behavior.
-        // TODO Revise the application workflow to provide a clean separation of
-        //  the context setup (CLI and arg file parsing) and the main work
-        //  (docs generation).
-        initialized = true;
-    }
-
-    public void initialize(String buildCacheFile, String argumentFile) throws IOException {
-        if (initialized) {
-            throw new IllegalStateException("BuildCacheManager is already initialized.");
-        }
+    /**
+     * @param ignoreDamaged when every document is rebuilt anyway (e.g. `-f`), a build cache that
+     *                      cannot be read is logged and ignored instead of stopping the run.
+     */
+    public void initialize(String buildCacheFile, String argumentFile, boolean ignoreDamaged)
+            throws IOException {
         currentArgFileMTime = Utils.pythonLikeFileMTime(Paths.get(argumentFile));
         this.buildCacheFile = buildCacheFile;
         Path buildCacheFilePath = Paths.get(buildCacheFile);
-        
+
+        BuildCache readCache = null;
         if (Files.exists(buildCacheFilePath)) {
-            this.previousCache = OBJECT_MAPPER.readValue(buildCacheFilePath.toFile(),
-                    BuildCache.class);
+            try {
+                readCache = readCacheFile(buildCacheFile, BuildCache.class);
+            } catch (CacheFileProcessingError e) {
+                if (!ignoreDamaged) {
+                    throw e;
+                }
+                Throwable cause = e.getCause();
+                log.info("Build cache file '" + buildCacheFile + "' could not be read and was " +
+                        "ignored (" + cause.getClass().getSimpleName() + ": " +
+                        cause.getMessage() + "). Output files of removed pages are not deleted " +
+                        "in this run; to clean them up, delete all generated files and rebuild.");
+            }
+        } else {
+            log.info("Build cache file does not exist - all documents will be regenerated");
+        }
+        if (readCache != null) {
+            this.previousCache = readCache;
         } else {
             this.previousCache = getEmptyBuildCache(this.currentArgFileMTime);
             this.buildCacheFileExistedOnStart = false;
-            log.info("Build cache file does not exist - all documents will be regenerated");
         }
         this.currentCache = getEmptyBuildCache(this.currentArgFileMTime);
-        initialized = true;
     }
 
     public boolean getForceAll(List<Document> documents) {

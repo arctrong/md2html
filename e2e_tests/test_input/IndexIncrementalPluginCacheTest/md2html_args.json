@@ -1,0 +1,20 @@
+{
+    "options": {
+        "verbose": false
+    },
+    "default": {
+        "template": "test_input/IndexIncrementalPluginCacheTest/template.html",
+        "verbose": false,
+        "no-css": true
+    },
+    "documents": [
+        { "input": "page1.txt", "output": "page1.html" },
+        { "input": "page2.txt", "output": "page2.html" }
+    ],
+    "plugins": {
+        "index": {
+            "index": { "output": "index_page.html", "title": "Index",
+                "index-cache": "index_cache.json", "index-cache-relative": true }
+        }
+    }
+}

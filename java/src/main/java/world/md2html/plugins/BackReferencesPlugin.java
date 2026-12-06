@@ -1,8 +1,10 @@
 package world.md2html.plugins;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import world.md2html.BuildContext;
 import world.md2html.buildcache.BuildCacheManager;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.Document;
@@ -11,6 +13,7 @@ import world.md2html.pagemetadata.MetadataProcessingPhase;
 import world.md2html.pagemetadata.MetadataProcessingResult;
 import world.md2html.pagemetadata.PageMetadataHandlersWrapper;
 import world.md2html.plugins.PageMetadataHandler.PageMetadataException;
+import world.md2html.utils.CacheFileProcessingError;
 import world.md2html.utils.CheckedIllegalArgumentException;
 import world.md2html.utils.UniqueIndexer;
 import world.md2html.utils.UserError;
@@ -22,17 +25,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 
@@ -105,7 +111,7 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         private final String anchorId;
     }
 
-    private final BuildCacheManager buildCacheManager;
+    private BuildContext buildContext;
 
     private final Map<String, Definition> definitions = new HashMap<>();
     private final Map<String, Map<String, List<Reference>>> references = new HashMap<>();
@@ -115,14 +121,10 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
     private UniqueIndexer uniqueIndexer;
     private String backrefsCacheFile;
     private Map<String, Map<String, Map<String, Object>>> backrefsCache;
-    private Set<String> documentInputs;
+    private Map<String, Integer> documentPositions = new HashMap<>();
     private final Map<String, Set<String>> reverseMapDefinitionsByPage = new HashMap<>();
     private final Map<String, Set<String>> reverseMapReferencesByPage = new HashMap<>();
     private final List<PageMetadataHandlerInfo> handlerInfos = new ArrayList<>();
-
-    public BackReferencesPlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
 
     @Override
     public void acceptData(JsonNode data) throws ArgFileParseException {
@@ -170,14 +172,26 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
 
     @Override
     public void acceptDocumentList(List<Document> documents) {
-        documentInputs = documents.stream()
-                .map(doc -> normalizeDependencyPath(doc.getInput()))
-                .collect(Collectors.toSet());
+        documentPositions = new HashMap<>();
+        for (int position = 0; position < documents.size(); position++) {
+            documentPositions.put(
+                    normalizeDependencyPath(documents.get(position).getInput()), position);
+        }
+    }
+
+    private List<String> inDocumentOrder(Collection<String> pageInputs) {
+        int unknownPosition = documentPositions.size();
+        List<String> ordered = new ArrayList<>(pageInputs);
+        ordered.sort(Comparator.comparingInt(
+                pageInput -> documentPositions.getOrDefault(pageInput, unknownPosition)));
+        return ordered;
     }
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         if (isBackrefsCacheEnabled()) {
             loadBackrefsCache();
             pruneBackrefsCache();
@@ -215,13 +229,14 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         }
         if (isBackrefsCacheEnabled()) {
             saveBackrefsCache();
-            buildCacheManager.recordStandaloneDerivedDocument(backrefsCacheFile);
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(backrefsCacheFile);
         }
     }
 
     private void recordDependencyPair(PageLocation refPage, PageLocation defPage) {
-        buildCacheManager.recordDependency(refPage.getInputFile(), defPage.getInputFile());
-        buildCacheManager.recordDependency(defPage.getInputFile(), refPage.getInputFile());
+        BuildCacheManager buildCache = buildContext.getBuildCache();
+        buildCache.recordDependency(refPage.getInputFile(), defPage.getInputFile());
+        buildCache.recordDependency(defPage.getInputFile(), refPage.getInputFile());
     }
 
     private class DefMetadataHandler implements PageMetadataHandler {
@@ -266,8 +281,8 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
                 int backRefIndex = 0;
                 Map<String, List<Reference>> refsByPage = references.get(sourceCode);
                 if (refsByPage != null) {
-                    for (List<Reference> refs : refsByPage.values()) {
-                        for (Reference ref : refs) {
+                    for (String pageInput : inDocumentOrder(refsByPage.keySet())) {
+                        for (Reference ref : refsByPage.get(pageInput)) {
                             backRefIndex++;
                             String refLink = relativizeRelativeResource(
                                     ref.getPage().getOutputFile(), document.getOutput());
@@ -484,17 +499,22 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
     }
 
     private void loadBackrefsCache() {
-        Path cacheFile = Paths.get(backrefsCacheFile);
-        if (Files.exists(cacheFile)) {
-            try {
-                backrefsCache = normalizeLoadedCache(
-                        OBJECT_MAPPER.readValue(cacheFile.toFile(), Map.class));
-            } catch (IOException e) {
-                throw new RuntimeException("Error reading backrefs cache file '" +
-                        backrefsCacheFile + "'", e);
-            }
-        } else {
+        if (buildContext.isFullRebuild()) {
             backrefsCache = new HashMap<>();
+            return;
+        }
+        if (!Files.exists(Paths.get(backrefsCacheFile))) {
+            backrefsCache = new HashMap<>();
+            buildContext.requestFullRebuild("Back-references plugin cache file '" +
+                    backrefsCacheFile + "' does not exist");
+            return;
+        }
+        Map<String, Object> data = readCacheFile(backrefsCacheFile,
+                new TypeReference<Map<String, Object>>() {});
+        try {
+            backrefsCache = normalizeLoadedCache(data);
+        } catch (RuntimeException e) {
+            throw new CacheFileProcessingError(backrefsCacheFile, e);
         }
     }
 
@@ -503,7 +523,7 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
         for (Map.Entry<String, Map<String, Map<String, Object>>> entry : backrefsCache.entrySet()) {
             Map<String, Map<String, Object>> kept = new LinkedHashMap<>();
             for (Map.Entry<String, Map<String, Object>> pageEntry : entry.getValue().entrySet()) {
-                if (documentInputs.contains(pageEntry.getKey())) {
+                if (documentPositions.containsKey(pageEntry.getKey())) {
                     kept.put(pageEntry.getKey(), pageEntry.getValue());
                 }
             }
@@ -610,13 +630,14 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
                     (List<Map<String, Object>>) sourceEntry.getValue();
             Map<String, Map<String, Object>> byInputFile = new LinkedHashMap<>();
             for (Map<String, Object> referencingPage : referencingPages) {
-                String inputFile = normalizeDependencyPath((String) referencingPage.get("input_file"));
+                String inputFile = normalizeDependencyPath(
+                        (String) requiredField(referencingPage, "input_file"));
                 Map<String, Object> normalizedPage = new HashMap<>();
                 normalizedPage.put("input_file", inputFile);
-                normalizedPage.put("output_file",
-                        normalizeDependencyPath((String) referencingPage.get("output_file")));
-                normalizedPage.put("anchor_ids",
-                        new ArrayList<>((List<String>) referencingPage.get("anchor_ids")));
+                normalizedPage.put("output_file", normalizeDependencyPath(
+                        (String) requiredField(referencingPage, "output_file")));
+                normalizedPage.put("anchor_ids", new ArrayList<>(
+                        (List<String>) requiredField(referencingPage, "anchor_ids")));
                 byInputFile.put(inputFile, normalizedPage);
             }
             if (!byInputFile.isEmpty()) {
@@ -624,6 +645,13 @@ public class BackReferencesPlugin extends AbstractMd2HtmlPlugin {
             }
         }
         return normalized;
+    }
+
+    private static Object requiredField(Map<String, Object> record, String name) {
+        if (!record.containsKey(name)) {
+            throw new NoSuchElementException("missing field '" + name + "'");
+        }
+        return record.get(name);
     }
 
     private static Map<String, Set<String>> buildReverseMapReferencesByPageFromCache(

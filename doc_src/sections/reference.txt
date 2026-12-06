@@ -137,7 +137,8 @@ Here are some additional explanations:
         output files.
         
         So use `-f` option in any cases when there's a risk of breaking the documentation
-        consistency.
+        consistency. To always regenerate all output files, set `"force": true` in the
+        [`default` section](#default_section) of the argument file.
         
         Also see:
         
@@ -151,6 +152,11 @@ Here are some additional explanations:
     full project regeneration. Also when some input files are removed by the user,
     the corresponding output files are automatically removed as well (also see the
     [troubleshooting section](<!--page troubleshooting-->#cleanup_and_regenerate))
+    
+    The build cache file may also be specified by the `cache-file` field of the
+    [`options` section](#options_section) of the *argument file*. Either way, the build cache
+    requires an *argument file*, because the cache tracks the argument file changes. Without
+    it, the program stops with an error.
     
     !!! note
         This feature is introduced in version 1.0.8 and is not expected to cover all possible
@@ -295,6 +301,7 @@ add-include-css     | array of strings | No       |             | Adds included 
 page-flows          | array of strings | No       | Yes         | Names of the page flows the page belongs to
 add-page-flows      | array of strings | No       |             | Adds page flow names to the previously defined list
 verbose             | boolean          | No       | Yes         | Outputs human readable information about this document generation
+force               | boolean          | No       | Yes         | Regenerates the output file even if it is up to date, like the [`--force`](#force_page_regeneration) command line argument. With `"force": true` in the `default` section every document is always regenerated; a document's own `"force": false` overrides it. The command line `-f` forces every document
 
 
 <a name="plugins_section"></a>

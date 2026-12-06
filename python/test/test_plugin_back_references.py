@@ -4,13 +4,16 @@ import unittest
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from cache_file_utils import CacheFileProcessingError
 from cli_arguments_utils import CliArgDataObject
 from md2html import load_json_argument_file
 from plugins.back_references_plugin import BackReferencesPlugin
 from plugins.md2html_plugin import Md2HtmlPlugin
 from utils import UserError
 from .testsupport.simulate_metadata_build import simulate_metadata_build_from_arg_file
-from .utils_for_tests import find_single_instance_of_type, parse_argument_file_for_test
+from .utils_for_tests import find_single_instance_of_type, parse_argument_file_for_test, \
+    build_context_for_test, DAMAGED_JSON_TEXTS, assert_cache_file_processing_error, \
+    write_text_file, write_damaged_cache
 
 
 def _find_single_plugin(plugins: List[Md2HtmlPlugin]) -> Optional[BackReferencesPlugin]:
@@ -399,16 +402,21 @@ class BackReferencesPluginTest(unittest.TestCase):
     def test_first_run_with_cache_enabled_creates_cache_file(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
                       .replace('\\', '/'))
+        # `ref_b` comes before `ref_a` in the document list: the cache must list records sorted
+        # by input path. `ref_b` uses backslash paths: the cache must have forward slashes
+        # (argument-file parsing already converts them; this checks the outcome).
         arg_file_str = (
             '{"documents": ['
             '  {"input": "def.txt", "output": "def.html"},'
-            '  {"input": "ref.txt", "output": "ref.html"}'
+            '  {"input": "pages\\\\ref_b.txt", "output": "pages\\\\ref_b.html"},'
+            '  {"input": "pages/ref_a.txt", "output": "pages/ref_a.html"}'
             '], "plugins": {"back-references": {'
             '"cache": "' + cache_file + '"'
             '}}}')
         plugin, _, _, _ = _simulate_build(arg_file_str, [
-            (0, '<!--refdef foo Foo display-->'),
-            (1, 'See <!--ref foo-->.'),
+            (0, '<!--refdef foo Foo display--> <!--refdef bar Bar display-->'),
+            (1, 'See <!--ref foo-->, <!--ref bar--> and <!--ref foo--> again.'),
+            (2, 'See <!--ref foo-->.'),
         ])
         plugin.finalize()
 
@@ -416,9 +424,24 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertTrue(cache_path.exists())
         with open(cache_path, 'r', encoding='utf-8') as file:
             saved = json.load(file)
-        self.assertIn('foo', saved)
-        self.assertEqual(saved['foo'][0]['input_file'], 'ref.txt')
-        self.assertEqual(saved['foo'][0]['anchor_ids'], ['backref_ref_foo'])
+        self.assertEqual(saved, {
+            'bar': [{
+                'input_file': 'pages/ref_b.txt',
+                'output_file': 'pages/ref_b.html',
+                'anchor_ids': ['backref_ref_bar'],
+            }],
+            'foo': [{
+                'input_file': 'pages/ref_a.txt',
+                'output_file': 'pages/ref_a.html',
+                'anchor_ids': ['backref_ref_foo'],
+            }, {
+                'input_file': 'pages/ref_b.txt',
+                'output_file': 'pages/ref_b.html',
+                'anchor_ids': ['backref_ref_foo', 'backref_ref_foo_1'],
+            }],
+        })
+        # Dict equality ignores key order; source codes are also written sorted.
+        self.assertEqual(list(saved.keys()), ['bar', 'foo'])
 
     def test_second_run_rebuilt_referencer_preserves_skipped_back_links(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
@@ -446,8 +469,40 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertEqual(
             html[0],
             '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
-            '<sup><a class="ref" href="ref2.html#backref_ref_foo">1</a>, '
-            '<a class="ref" href="ref1.html#backref_ref_foo">2</a></sup>')
+            '<sup><a class="ref" href="ref1.html#backref_ref_foo">1</a>, '
+            '<a class="ref" href="ref2.html#backref_ref_foo">2</a></sup>')
+
+    def test_second_run_back_links_follow_document_order(self):
+        cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
+                      .replace('\\', '/'))
+        # Document order differs from the cache file's order (sorted by input path).
+        arg_file_str = (
+            '{"documents": ['
+            '  {"input": "def.txt", "output": "def.html"},'
+            '  {"input": "z_ref.txt", "output": "z_ref.html"},'
+            '  {"input": "m_ref.txt", "output": "m_ref.html"},'
+            '  {"input": "a_ref.txt", "output": "a_ref.html"}'
+            '], "plugins": {"back-references": {'
+            '"cache": "' + cache_file + '"'
+            '}}}')
+        pages = [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, 'See <!--ref foo--> and <!--ref foo--> again.'),
+            (2, 'See <!--ref foo-->.'),
+            (3, 'See <!--ref foo-->.'),
+        ]
+        plugin, _, html, _ = _simulate_build(arg_file_str, pages)
+        plugin.finalize()
+        expected = (
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup><a class="ref" href="z_ref.html#backref_ref_foo">1</a>, '
+            '<a class="ref" href="z_ref.html#backref_ref_foo_1">2</a>, '
+            '<a class="ref" href="m_ref.html#backref_ref_foo">3</a>, '
+            '<a class="ref" href="a_ref.html#backref_ref_foo">4</a></sup>')
+        self.assertEqual(html[0], expected)
+
+        _, _, html, _ = _simulate_build(arg_file_str, [pages[2], pages[0]])
+        self.assertEqual(html[0], expected)
 
     def test_second_run_if_ref_page_gains_second_ref_then_def_lists_both_anchors(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
@@ -474,6 +529,49 @@ class BackReferencesPluginTest(unittest.TestCase):
             '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
             '<sup><a class="ref" href="ref.html#backref_ref_foo">1</a>, '
             '<a class="ref" href="ref.html#backref_ref_foo_1">2</a></sup>')
+
+    def test_second_run_if_ref_page_switches_ref_then_old_def_drops_back_link_and_cache_entry(self):
+        cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
+                      .replace('\\', '/'))
+        arg_file_str = (
+            '{"documents": ['
+            '  {"input": "def_foo.txt", "output": "def_foo.html"},'
+            '  {"input": "def_bar.txt", "output": "def_bar.html"},'
+            '  {"input": "ref.txt", "output": "ref.html"}'
+            '], "plugins": {"back-references": {'
+            '"cache": "' + cache_file + '"'
+            '}}}')
+        plugin, _, _, _ = _simulate_build(arg_file_str, [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, '<!--refdef bar Bar display-->'),
+            (2, 'See <!--ref foo-->.'),
+        ])
+        plugin.finalize()
+
+        plugin, _, html, _ = _simulate_build(arg_file_str, [
+            (0, '<!--refdef foo Foo display-->'),
+            (1, '<!--refdef bar Bar display-->'),
+            (2, 'See <!--ref bar-->.'),
+        ])
+        plugin.finalize()
+
+        self.assertEqual(
+            html[0],
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup></sup>')
+        self.assertEqual(
+            html[1],
+            '<a name="backref_def_bar"></a><span class="ref-def">[bar]</span> Bar display'
+            '<sup><a class="ref" href="ref.html#backref_ref_bar">1</a></sup>')
+        with open(cache_file, 'r', encoding='utf-8') as file:
+            saved = json.load(file)
+        self.assertEqual(saved, {
+            'bar': [{
+                'input_file': 'ref.txt',
+                'output_file': 'ref.html',
+                'anchor_ids': ['backref_ref_bar'],
+            }],
+        })
 
     def test_second_run_smaller_document_list_drops_removed_referencer_and_prunes_cache(self):
         cache_file = (str(Path(self.temp_dir_name).joinpath('back_refs_cache.json'))
@@ -514,6 +612,75 @@ class BackReferencesPluginTest(unittest.TestCase):
         self.assertIn('foo', saved)
         input_files = [entry['input_file'] for entry in saved['foo']]
         self.assertEqual(input_files, ['ref1.txt'])
+
+
+class BackReferencesPluginCacheFileTest(unittest.TestCase):
+
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.cache_path = Path(self._temp_dir.name).joinpath('backrefs_cache.json')
+        self.cache_file = str(self.cache_path).replace('\\', '/')
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def _arg_file_str(self, with_cache: bool = True) -> str:
+        cache_config = '"cache": "' + self.cache_file + '"' if with_cache else ''
+        return ('{"documents": ['
+                '  {"input": "def.txt", "output": "def.html"},'
+                '  {"input": "ref1.txt", "output": "ref1.html"},'
+                '  {"input": "ref2.txt", "output": "ref2.html"}'
+                '], "plugins": {"back-references": {' + cache_config + '}}}')
+
+    def test_damaged_cache_gives_cache_file_processing_error(self):
+        for name, text, cause_part in [
+            *[(case, text, 'JSONDecodeError: ') for case, text in DAMAGED_JSON_TEXTS],
+            ('array', '[1, 2]', 'ValueError: not a JSON object'),
+            ('records not an array', '{"foo": 5}', 'TypeError: '),
+            ('record not an object', '{"foo": [5]}', 'TypeError: '),
+            ('record without input_file',
+             '{"foo": [{"output_file": "ref1.html", "anchor_ids": ["a"]}]}',
+             "KeyError: 'input_file'"),
+            ('record without anchor_ids',
+             '{"foo": [{"input_file": "ref1.txt", "output_file": "ref1.html"}]}',
+             "KeyError: 'anchor_ids'"),
+        ]:
+            with self.subTest(name):
+                write_text_file(self.cache_path, text)
+                with self.assertRaises(CacheFileProcessingError) as context:
+                    _simulate_build(self._arg_file_str(), [])
+                assert_cache_file_processing_error(self, context.exception, self.cache_file,
+                                                   cause_part)
+
+    def test_full_rebuild_does_not_read_the_cache(self):
+        write_damaged_cache(self.cache_path)
+        build_context = build_context_for_test(full_rebuild=True)
+
+        build = simulate_metadata_build_from_arg_file(self._arg_file_str(), [
+            (1, 'See <!--ref foo--> (one).'),
+            (0, '<!--refdef foo Foo display-->'),
+        ], build_context=build_context)
+
+        # No back-link from the cache.
+        self.assertEqual(
+            build.output[0],
+            '<a name="backref_def_foo"></a><span class="ref-def">[foo]</span> Foo display'
+            '<sup><a class="ref" href="ref1.html#backref_ref_foo">1</a></sup>')
+
+    def test_missing_configured_cache_requests_full_rebuild(self):
+        build_context = build_context_for_test()
+        with self.assertLogs('build_context', level='INFO') as logs:
+            simulate_metadata_build_from_arg_file(self._arg_file_str(), [],
+                                                  build_context=build_context)
+        self.assertTrue(build_context.full_rebuild)
+        self.assertIn(f"Back-references plugin cache file '{self.cache_file}' does not exist",
+                      logs.output[0])
+
+    def test_cache_not_configured_requests_nothing(self):
+        build_context = build_context_for_test()
+        simulate_metadata_build_from_arg_file(self._arg_file_str(with_cache=False), [],
+                                              build_context=build_context)
+        self.assertFalse(build_context.full_rebuild)
 
 
 if __name__ == '__main__':

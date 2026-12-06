@@ -3,10 +3,11 @@ import logging
 from html import escape
 from io import StringIO
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, Union, Optional
 
 from argument_file_utils import complete_arguments_processing, merge_and_canonize_argument_file
-from build_cache import build_cache_manager
+from build_context import BuildContext
+from cache_file_utils import read_cache_file
 from cli_arguments_utils import CliArgDataObject
 from models.document import Document
 from models.options import Options
@@ -98,6 +99,7 @@ class IndexPlugin(Md2HtmlPlugin):
 
     def __init__(self):
         super().__init__()
+        self.build_context: Optional[BuildContext] = None
         self.index_data = {}
         self.finalization_started = False
         self.all_plugins = []
@@ -146,18 +148,25 @@ class IndexPlugin(Md2HtmlPlugin):
                 index_data.index_cache_file = str(Path(index_data.document.output_file).parent
                                                   .joinpath(index_data.index_cache_file)
                                                   ).replace('\\', '/')
-            index_cache_file = Path(index_data.index_cache_file)
-            if index_cache_file.exists():
-                with open(index_cache_file, 'r', encoding="utf-8") as file:
-                    index_data.index_cache = json.load(file)
-            else:
-                index_data.index_cache = {}
 
         return extra_plugin_data
 
-    def accept_app_data(self, plugins: list, options: Options, metadata_handlers: PageMetadataHandlers):
+    def accept_app_data(self, plugins: list, options: Options,
+                        metadata_handlers: PageMetadataHandlers, build_context: BuildContext):
+        self.build_context = build_context
         self.all_plugins = plugins
         self.app_options = options
+        for index_data in self.index_data.values():
+            index_data.index_cache = self._load_index_cache(index_data.index_cache_file)
+
+    def _load_index_cache(self, index_cache_file: str) -> dict:
+        if self.build_context.full_rebuild:
+            return {}
+        if not Path(index_cache_file).exists():
+            self.build_context.request_full_rebuild(
+                f"Index plugin cache file '{index_cache_file}' does not exist")
+            return {}
+        return read_cache_file(index_cache_file)
 
     def page_metadata_handlers(self):
         return [(self, marker, False) for marker in self.index_data.keys()]
@@ -203,15 +212,16 @@ class IndexPlugin(Md2HtmlPlugin):
 
     def finalize(self):
         self.finalization_started = True
+        build_cache = self.build_context.build_cache
 
         for index_data in self.index_data.values():
             if not index_data.cached_page_resets:
                 logger.info('Index file is up-to-date. Skipping: %s',
                             index_data.document.output_file)
                 # TODO Called two times, need to revise, and probably to centralize this logic
-                build_cache_manager.record_standalone_derived_document(
+                build_cache.record_standalone_derived_document(
                     index_data.document.output_file)
-                build_cache_manager.record_standalone_derived_document(
+                build_cache.record_standalone_derived_document(
                     index_data.index_cache_file)
                 continue
 
@@ -226,11 +236,11 @@ class IndexPlugin(Md2HtmlPlugin):
 
             with open(index_data.index_cache_file, 'w', encoding="utf-8") as cache_file:
                 json.dump(index_data.index_cache, cache_file, indent=2)
-            build_cache_manager.record_standalone_derived_document(
+            build_cache.record_standalone_derived_document(
                 index_data.index_cache_file)
 
             # TODO Called two times, need to revise, and probably to centralize this logic
-            build_cache_manager.record_standalone_derived_document(
+            build_cache.record_standalone_derived_document(
                 index_data.document.output_file)
 
             logger.info('Index file generated: %s', index_data.document.output_file)

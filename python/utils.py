@@ -1,7 +1,7 @@
 import os
 import re
 from pathlib import Path
-from typing import Dict, List, Union
+from typing import Dict, List, Optional, Union
 
 
 class _NamedPlaceholder:
@@ -11,13 +11,25 @@ class _NamedPlaceholder:
         self.name = name
 
 
-class UserError(Exception):
+class AppError(Exception):
+    """
+    An error that the application raises on purpose and reports in a controlled way.
+    """
+    show_stack_trace = True
+
+    def __init__(self, message: str, show_stack_trace: Optional[bool] = None):
+        super().__init__(message)
+        if show_stack_trace is not None:
+            self.show_stack_trace = show_stack_trace
+
+
+class UserError(AppError):
     """
     Error that was caused by correct processing of incorrect user input or actions.
     The message must be more user-friendly, and the application output may be simpler, e.g.
     without a stack trace.
     """
-    pass
+    show_stack_trace = False
 
 
 CACHED_FILES = {}

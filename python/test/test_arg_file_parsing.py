@@ -77,17 +77,28 @@ class ArgFileParseTest(unittest.TestCase):
 
     def test_severalDocuments_PositiveScenario(self):
         argument_file_dict = load_json_argument_file(
-            '{"documents": [{"input": "index.txt"}, {"input": "about.txt"}], '
-            '"default": {"template": "common_template.html"}}')
+            '{'
+            '"default": {'
+            '    "template": "common_template.html", "force": true, "verbose": true'
+            '}, '
+            '"documents": ['
+            '    {"input": "index.txt"}, '
+            '    {"input": "about.txt", "force": false, "verbose": false}'
+            ']}')
         args = parse_argument_file_for_test(argument_file_dict, CliArgDataObject())
         doc = args.documents[0]
         self.assertEqual('index.txt', doc.input_file)
         self.assertEqual('common_template.html', doc.template)
         self.assertTrue('index.html' in doc.output_file)
+        self.assertTrue(doc.force)
+        self.assertTrue(doc.verbose)
         doc = args.documents[1]
+        # The document's own values override the default section.
         self.assertEqual('about.txt', doc.input_file)
         self.assertEqual('common_template.html', doc.template)
         self.assertTrue('about.html' in doc.output_file)
+        self.assertFalse(doc.force)
+        self.assertFalse(doc.verbose)
 
     def test_fullDocument_PositiveScenario(self):
         argument_file_dict = load_json_argument_file(

@@ -222,10 +222,10 @@ public class ArgFileParsingHelper {
         builder.includeCss(cssOptions.includeCss);
         builder.noCss(cssOptions.noCss);
 
-        boolean verbose = cliOptions.isVerbose() || documentRaw.isVerbose() ||
-                defaults.isVerbose();
-        builder.verbose(verbose);
-        builder.force(cliOptions.isForce() || documentRaw.isForce() || defaults.isForce());
+        builder.verbose(firstNotNull(cliOptions.isVerbose() ? Boolean.TRUE : null,
+                documentRaw.getVerbose(), defaults.getVerbose(), Boolean.FALSE));
+        builder.force(firstNotNull(cliOptions.isForce() ? Boolean.TRUE : null,
+                documentRaw.getForce(), defaults.getForce(), Boolean.FALSE));
 
         if (documentRaw.getPageFlows() != null && documentRaw.getAddPageFlows() != null) {
             throw new UserError("Incompatible 'page-flows' and 'add-page-flows' parameters " +
@@ -347,8 +347,8 @@ public class ArgFileParsingHelper {
                     .linkCss(enrichedDocumentRaw.getLinkCss())
                     .includeCss(enrichedDocumentRaw.getIncludeCss())
                     .noCss(enrichedDocumentRaw.isNoCss())
-                    .force(enrichedDocumentRaw.isForce())
-                    .verbose(enrichedDocumentRaw.isVerbose())
+                    .force(Boolean.TRUE.equals(enrichedDocumentRaw.getForce()))
+                    .verbose(Boolean.TRUE.equals(enrichedDocumentRaw.getVerbose()))
                     .build();
 
             if (uniqueCodes.contains(document.getCode())) {

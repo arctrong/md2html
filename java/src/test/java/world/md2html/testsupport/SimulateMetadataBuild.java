@@ -1,6 +1,7 @@
 package world.md2html.testsupport;
 
 import lombok.experimental.UtilityClass;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static world.md2html.options.TestUtils.buildContextForTest;
 import static world.md2html.options.TestUtils.parseArgumentFile;
 
 @UtilityClass
@@ -28,6 +30,11 @@ public final class SimulateMetadataBuild {
 
     public static PageMetadataHandlersWrapper wirePlugins(List<Md2HtmlPlugin> plugins,
             List<Document> documents) {
+        return wirePlugins(plugins, documents, buildContextForTest());
+    }
+
+    public static PageMetadataHandlersWrapper wirePlugins(List<Md2HtmlPlugin> plugins,
+            List<Document> documents, BuildContext buildContext) {
         PageMetadataHandlersWrapper metadataHandlers =
                 PageMetadataHandlersWrapper.fromPlugins(plugins);
         if (documents != null) {
@@ -37,7 +44,7 @@ public final class SimulateMetadataBuild {
         }
         SessionOptions options = SessionOptions.builder().build();
         for (Md2HtmlPlugin plugin : plugins) {
-            plugin.acceptAppData(options, plugins, metadataHandlers);
+            plugin.acceptAppData(options, plugins, metadataHandlers, buildContext);
         }
         return metadataHandlers;
     }
@@ -72,10 +79,22 @@ public final class SimulateMetadataBuild {
             Map<Integer, Document> documentsByIndex,
             boolean runPhase2,
             List<Document> allDocuments) {
+        return simulateMetadataBuild(plugins, pages, documentsByIndex, runPhase2, allDocuments,
+                buildContextForTest());
+    }
+
+    public static SimulateMetadataBuildResult simulateMetadataBuild(
+            List<Md2HtmlPlugin> plugins,
+            List<Map.Entry<Integer, String>> pages,
+            Map<Integer, Document> documentsByIndex,
+            boolean runPhase2,
+            List<Document> allDocuments,
+            BuildContext buildContext) {
         List<Document> documentsForPlugins = allDocuments != null
                 ? allDocuments
                 : new ArrayList<>(documentsByIndex.values());
-        PageMetadataHandlersWrapper metadataHandlers = wirePlugins(plugins, documentsForPlugins);
+        PageMetadataHandlersWrapper metadataHandlers =
+                wirePlugins(plugins, documentsForPlugins, buildContext);
 
         Map<Integer, String> output = new HashMap<>();
         Map<Integer, MetadataHandlersApplicationResult> deferred = new HashMap<>();
@@ -129,7 +148,17 @@ public final class SimulateMetadataBuild {
             List<Map.Entry<Integer, String>> pages,
             CliOptions cliOptions,
             boolean runPhase2) throws ArgFileParseException {
-        ArgFile argFile = parseArgumentFile(argFileStr, cliOptions);
+        return simulateMetadataBuildFromArgFile(argFileStr, pages, cliOptions, runPhase2,
+                buildContextForTest());
+    }
+
+    public static SimulateMetadataBuildResult simulateMetadataBuildFromArgFile(
+            String argFileStr,
+            List<Map.Entry<Integer, String>> pages,
+            CliOptions cliOptions,
+            boolean runPhase2,
+            BuildContext buildContext) throws ArgFileParseException {
+        ArgFile argFile = parseArgumentFile(argFileStr, cliOptions, buildContext);
         Map<Integer, Document> documentsByIndex = new HashMap<>();
         for (Map.Entry<Integer, String> page : pages) {
             documentsByIndex.put(page.getKey(), argFile.getDocuments().get(page.getKey()));
@@ -139,6 +168,7 @@ public final class SimulateMetadataBuild {
                 pages,
                 documentsByIndex,
                 runPhase2,
-                argFile.getDocuments());
+                argFile.getDocuments(),
+                buildContext);
     }
 }

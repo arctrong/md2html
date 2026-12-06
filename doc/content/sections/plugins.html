@@ -550,7 +550,7 @@ absent descriptions.</p>
 <td>string</td>
 <td align="center">Yes</td>
 <td></td>
-<td>Index cache file (see the note below)</td>
+<td>Index cache file (see below)</td>
 </tr>
 <tr>
 <td>index-cache-relative</td>
@@ -575,22 +575,21 @@ absent descriptions.</p>
 </tr>
 </tbody>
 </table>
-<div class="admonition note">
-<p class="admonition-title">Index cache file</p>
 <p><a name="index_cache_file"></a>
-<em>Index page</em> is generated using the entries from all the documents but
+<strong>Index cache file</strong></p>
+<p><em>Index page</em> is generated using the entries from all the documents but
 the program may regenerate the writing project partially, i.e. it may regenerate
 only those documents that were changed or added since the previous program run.
 In order to always generate a complete index page the program uses an <em>index cache file</em>
 that keeps the collected index entries between the runs.</p>
-<p>In some cases a forceful full regeneration (with <code>-f</code> flag or <code>"force": true</code> option, 
-see <a href="reference.html#force_page_regeneration">here</a> for more details) is required,
-for example, if the "index" plugin is activated on an existing project or if the index
-cache file is deleted. </p>
-<p>Index cache file is a generated artifact so in case of any problem it may be manually deleted
-and the further forceful full documents regeneration may resolve the problem.</p>
+<p>If the plugin cache file does not exist (for example, on the first run, when the plugin is
+activated on an existing project, or after the file was deleted), the program regenerates all
+documents. In verbose mode it prints the reason.</p>
+<p>The plugin cache file is a generated artifact, so it may be deleted at any time. If it is damaged,
+the program stops with an error that names the file. Delete the file, or run with the <code>-f</code> flag
+(see <a href="reference.html#force_page_regeneration">here</a>); either way all documents are
+regenerated. Also see <a href="troubleshooting.html#damaged_cache_file">Damaged cache file</a>.</p>
 <p>Also see the troubleshooting section <a href="troubleshooting.html#cleanup_and_regenerate">here</a>.</p>
-</div>
 <p><strong>Usage</strong></p>
 <p>Index entries may be added in two different ways:
 <a name="escaped_code_text_example"></a></p>
@@ -700,8 +699,9 @@ a known limitation and finer-grained invalidation is planned.</p>
         { "input": "pages/chapter1.txt", "output": "pages/chapter1.html" }
     ],
     "plugins": {
-        "cache": "path/to/backrefs_cache.json",
-        "back-references": {}
+        "back-references": {
+            "cache": "path/to/backrefs_cache.json"
+        }
     }
 }</code></pre>
 <p>Technically, the <code>"cache"</code> field is not a part of the built-in defaults, but it's a recommended
@@ -785,8 +785,16 @@ The following placeholders may be used in the format definitions:</p>
 <p>When the <code>"cache"</code> field is set in the plugin configuration, the plugin uses this file to keep 
 its data and reuses this data between builds. It is required for correct back-links to
 referencing pages that were <strong>skipped</strong> during an incremental run.</p>
+<p>If the plugin cache file does not exist (for example, on the first run, when the plugin is
+activated on an existing project, or after the file was deleted), the program regenerates all
+documents. In verbose mode it prints the reason.</p>
+<p>The plugin cache file is a generated artifact, so it may be deleted at any time. If it is damaged,
+the program stops with an error that names the file. Delete the file, or run with the <code>-f</code> flag
+(see <a href="reference.html#force_page_regeneration">here</a>); either way all documents are
+regenerated. Also see <a href="troubleshooting.html#damaged_cache_file">Damaged cache file</a>.</p>
 <p>Without the plugin cache, back references are only guaranteed correct when every build uses
-<a href="reference.html#force_page_regeneration">force page regeneration</a>.</p>
+<a href="reference.html#force_page_regeneration">force page regeneration</a>. Otherwise an
+incremental run may leave out back-links to the referencing pages it skips.</p>
 <p><strong>Build cache and incremental builds</strong></p>
 <p>For correct incremental builds this plugin also requires the application-wide
 <a href="reference.html#build_cache">build cache</a>. Without it, use

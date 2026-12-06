@@ -12,7 +12,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.javatuples.Pair;
 import world.md2html.Md2Html;
-import world.md2html.buildcache.BuildCacheManager;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
@@ -48,7 +48,7 @@ import static org.apache.commons.text.StringEscapeUtils.escapeHtml4;
 import static world.md2html.options.argfile.ArgFileParsingHelper.completeArgFileProcessing;
 import static world.md2html.options.argfile.ArgFileParsingHelper.mergeAndCanonizeArgFileRaw;
 import static world.md2html.plugins.PluginUtils.listFromStringOrArray;
-import static world.md2html.utils.JsonUtils.OBJECT_MAPPER;
+import static world.md2html.utils.CacheFileUtils.readCacheFile;
 import static world.md2html.utils.JsonUtils.OBJECT_MAPPER_FOR_BUILDERS;
 import static world.md2html.utils.JsonUtils.OBJECT_WRITER;
 import static world.md2html.utils.JsonUtils.deJson;
@@ -59,11 +59,7 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
 
     private static final Logger log = Logging.getLogger();
 
-    private final BuildCacheManager buildCacheManager;
-
-    public IndexPlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
+    private BuildContext buildContext;
 
     // TODO Consider using Jackson object mapper
     // TODO Remove all getters and setters and use direct field access. This is a nested class
@@ -191,19 +187,6 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                     indexData.getIndexCacheFile();
             indexDataBuilder.indexCacheFile(indexCacheFile);
             indexDataBuilder.indexCacheFileStr(indexCacheFile.toString().replace("\\", "/"));
-
-            if (Files.exists(indexCacheFile)) {
-                try {
-                    indexDataBuilder.indexCache(OBJECT_MAPPER.readValue(indexCacheFile.toFile(),
-                            new TypeReference<Map<String, List<IndexEntry>>>() {
-                            }));
-                } catch (IOException e) {
-                    throw new RuntimeException("Error reading index cache file '" + indexCacheFile
-                            + "': " + e.getMessage(), e);
-                }
-            } else {
-                indexDataBuilder.indexCache(new LinkedHashMap<>());
-            }
             newIndexData.put(marker, indexDataBuilder.build());
         }
         this.indexData = newIndexData;
@@ -213,9 +196,27 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         this.options = options;
         this.plugins = plugins;
+        for (IndexData indexData : this.indexData.values()) {
+            indexData.setIndexCache(loadIndexCache(indexData));
+        }
+    }
+
+    private Map<String, List<IndexEntry>> loadIndexCache(IndexData indexData) {
+        if (buildContext.isFullRebuild()) {
+            return new LinkedHashMap<>();
+        }
+        if (!Files.exists(indexData.getIndexCacheFile())) {
+            buildContext.requestFullRebuild("Index plugin cache file '" +
+                    indexData.getIndexCacheFileStr() + "' does not exist");
+            return new LinkedHashMap<>();
+        }
+        return readCacheFile(indexData.getIndexCacheFileStr(),
+                new TypeReference<Map<String, List<IndexEntry>>>() {});
     }
 
     @Override
@@ -260,9 +261,9 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                             indexData.getDocument().getOutput());
                 }
                 // TODO Called two times, need to revise, and probably to centralize this logic
-                buildCacheManager.recordStandaloneDerivedDocument(
+                buildContext.getBuildCache().recordStandaloneDerivedDocument(
                         indexData.getDocument().getOutput());
-                buildCacheManager.recordStandaloneDerivedDocument(
+                buildContext.getBuildCache().recordStandaloneDerivedDocument(
                         indexData.getIndexCacheFileStr());
                 continue;
             }
@@ -283,11 +284,11 @@ public class IndexPlugin extends AbstractMd2HtmlPlugin implements PageMetadataHa
                 throw new RuntimeException("Error opening index cache file for writing: "
                         + indexData.getIndexCacheFile(), e);
             }
-            buildCacheManager.recordStandaloneDerivedDocument(
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(
                     indexData.getIndexCacheFileStr());
 
             // TODO Called two times, need to revise, and probably to centralize this logic
-            buildCacheManager.recordStandaloneDerivedDocument(
+            buildContext.getBuildCache().recordStandaloneDerivedDocument(
                     indexData.getDocument().getOutput());
 
             if (log.isLoggable(Level.INFO)) {

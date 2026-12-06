@@ -17,6 +17,7 @@
             "properties": {
                 "template": { "type": "string" },
                 "verbose": { "type": "boolean" },
+                "force": { "type": "boolean" },
                 "input-root": { "type": "string" },
                 "input": { "type": "string" },
                 "input-glob": { "type": "string" },
@@ -59,7 +60,8 @@
                     "add-include-css": { "type": "array", "items": { "type": "string" } },
                     "page-flows": { "type": "array", "items": { "type": "string" } },
                     "add-page-flows": { "type": "array", "items": { "type": "string" } },
-                    "verbose": { "type": "boolean" }
+                    "verbose": { "type": "boolean" },
+                    "force": { "type": "boolean" }
                 }
             }
         },

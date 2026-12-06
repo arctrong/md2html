@@ -52,15 +52,13 @@ public class Md2Html {
     private static final String GENERATION_TIME_PLACEHOLDER = "generation_time";
     private static final String SOURCE_FILE_PLACEHOLDER = "source_file";
 
-    private static final BuildCacheManager buildCacheManager =
-            Md2HtmlContext.getBuildCacheManager();
-
     public static void execute(Document document, List<Md2HtmlPlugin> plugins,
             PageMetadataHandlersWrapper metadataHandlersWrapper, SessionOptions options,
-            Map<String, DeferredPage> deferredPages) throws IOException, UserError {
+            Map<String, DeferredPage> deferredPages, BuildCacheManager buildCache)
+            throws IOException, UserError {
 
-        boolean skipped = isOutputUpToDate(document);
-        buildCacheManager.recordPrimaryDocument(document.getInput(), document.getOutput(), skipped);
+        boolean skipped = isOutputUpToDate(document, buildCache);
+        buildCache.recordPrimaryDocument(document.getInput(), document.getOutput(), skipped);
         if (skipped) {
             if (log.isLoggable(Level.INFO)) {
                 log.info("The output file is up-to-date. Skipping: " + document.getOutput());
@@ -128,7 +126,8 @@ public class Md2Html {
         }
     }
 
-    private static boolean isOutputUpToDate(Document document) throws IOException {
+    private static boolean isOutputUpToDate(Document document, BuildCacheManager buildCache)
+            throws IOException {
         if (document.isForce()) {
             return false;
         }
@@ -142,7 +141,7 @@ public class Md2Html {
         if (outputMtime <= inputMtime) {
             return false;
         }
-        return !buildCacheManager.hasStaleDependencies(document.getInput(), outputMtime);
+        return !buildCache.hasStaleDependencies(document.getInput(), outputMtime);
     }
 
     public static void outputPage(Document document, List<Md2HtmlPlugin> plugins,

@@ -3,7 +3,7 @@ package world.md2html.plugins;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.networknt.schema.JsonSchema;
-import world.md2html.buildcache.BuildCacheManager;
+import world.md2html.BuildContext;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.Document;
 import world.md2html.options.model.SessionOptions;
@@ -29,11 +29,7 @@ import static world.md2html.utils.Utils.supplyWithFileExceptionAsUserError;
 
 public class IncludeFilePlugin extends AbstractMd2HtmlPlugin implements PageMetadataHandler {
 
-    private final BuildCacheManager buildCacheManager;
-
-    public IncludeFilePlugin(BuildCacheManager buildCacheManager) {
-        this.buildCacheManager = buildCacheManager;
-    }
+    private BuildContext buildContext;
 
     private static class IncludeFileData {
         private String rootDir = "";
@@ -86,7 +82,9 @@ public class IncludeFilePlugin extends AbstractMd2HtmlPlugin implements PageMeta
 
     @Override
     public void acceptAppData(SessionOptions options, List<Md2HtmlPlugin> plugins,
-                              PageMetadataHandlersWrapper metadataHandlers) {
+                              PageMetadataHandlersWrapper metadataHandlers,
+                              BuildContext buildContext) {
+        this.buildContext = buildContext;
         this.metadataHandlers = metadataHandlers;
     }
 
@@ -122,7 +120,7 @@ public class IncludeFilePlugin extends AbstractMd2HtmlPlugin implements PageMeta
         );
         String filePath = ((String) metadataMap.get("file")).trim();
         Path includeFile = Paths.get(markerData.rootDir, filePath);
-        buildCacheManager.recordDependency(document.getInput(),
+        buildContext.getBuildCache().recordDependency(document.getInput(),
                 includeFile.toString().replace("\\", "/"));
         String content = supplyWithFileExceptionAsUserError(
                 () -> getCachedString(includeFile, Utils::readStringFromUtf8File),

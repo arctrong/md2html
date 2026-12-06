@@ -1,5 +1,7 @@
 from typing import Dict, List
 
+from build_context import BuildContext
+from models.arguments import Arguments
 from models.document import Document
 from plugins.back_references_plugin import BackReferencesPlugin
 from plugins.ignore_plugin import IgnorePlugin
@@ -79,6 +81,7 @@ def feed_plugins_with_documents(plugins: Dict[str, Md2HtmlPlugin], documents: Li
         plugin.accept_document_list(documents)
 
 
-def feed_plugins_with_app_data(plugins, arguments, metadata_handlers):
-    for plugin in plugins.values():
-        plugin.accept_app_data(arguments.plugins, arguments.options, metadata_handlers)
+def feed_plugins_with_app_data(arguments: Arguments, build_context: BuildContext):
+    for plugin in arguments.plugins:
+        plugin.accept_app_data(arguments.plugins, arguments.options, arguments.metadata_handlers,
+                               build_context)

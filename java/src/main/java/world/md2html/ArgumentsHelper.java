@@ -2,7 +2,6 @@ package world.md2html;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.javatuples.Pair;
-import world.md2html.buildcache.BuildCacheManager;
 import world.md2html.options.argfile.ArgFileParseException;
 import world.md2html.options.model.ArgFile;
 import world.md2html.options.model.CliOptions;
@@ -18,7 +17,6 @@ import static world.md2html.options.argfile.ArgFileParsingHelper.completeArgFile
 import static world.md2html.options.argfile.ArgFileParsingHelper.mergeAndCanonizeArgFileRaw;
 import static world.md2html.options.argfile.PluginHelper.addExtraPluginData;
 import static world.md2html.options.argfile.PluginHelper.completePluginsInitialization;
-import static world.md2html.options.argfile.PluginHelper.feedPluginsWithAppData;
 import static world.md2html.options.argfile.PluginHelper.feedPluginsWithDocuments;
 import static world.md2html.options.argfile.PluginHelper.filterNonBlankPlugins;
 import static world.md2html.options.argfile.PluginHelper.instantiatePlugins;
@@ -28,19 +26,12 @@ public class ArgumentsHelper {
     private ArgumentsHelper() {
     }
 
-    /** Use only this version in production code! */
     public static ArgFile parseArgumentFile(ArgFileRaw argFileRaw, CliOptions cliOptions)
             throws ArgFileParseException {
-        return parseArgumentFile(argFileRaw, cliOptions, Md2HtmlContext.getBuildCacheManager());
-    }
-
-    /** For test usage only! */
-    public static ArgFile parseArgumentFile(ArgFileRaw argFileRaw, CliOptions cliOptions,
-            BuildCacheManager buildCacheManager) throws ArgFileParseException {
 
         ArgFileRaw canonizedArgFileRaw = mergeAndCanonizeArgFileRaw(argFileRaw, cliOptions);
         Map<String, Md2HtmlPlugin> pluginMap = instantiatePlugins(
-                canonizedArgFileRaw.getPlugins(), buildCacheManager);
+                canonizedArgFileRaw.getPlugins());
 
         // Plugins are not initialized yet, but 'page-variables' plugin will be used in the
         // following call. Still particularly this plugin is already fully functional.
@@ -58,13 +49,9 @@ public class ArgumentsHelper {
         PageMetadataHandlersWrapper metadataHandlers =
                 PageMetadataHandlersWrapper.fromPlugins(plugins);
 
-        ArgFile argFile = arguments.toBuilder()
+        return arguments.toBuilder()
                 .plugins(plugins)
                 .metadataHandlers(metadataHandlers)
                 .build();
-
-        feedPluginsWithAppData(pluginMap, argFile);
-
-        return argFile;
     }
 }

@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build_cache import _BuildCacheManager, get_empty_build_cache
+from build_cache import BuildCacheManager, get_empty_build_cache
+from cache_file_utils import CacheFileProcessingError
 from models.document import Document
 from .utils_for_tests import *
 
@@ -12,7 +13,7 @@ from .utils_for_tests import *
 class BuildCacheLoadingAndForcingAllTest(unittest.TestCase):
 
     def setUp(self):
-        self.cache_manager = _BuildCacheManager()
+        self.cache_manager = BuildCacheManager()
         # TODO Find other tests that use temporary files and consider using the `tempfile`
         #  solution
         self._temp_dir = tempfile.TemporaryDirectory()
@@ -78,7 +79,7 @@ class BuildCacheLoadingAndForcingAllTest(unittest.TestCase):
 class BuildCacheRecordingTest(unittest.TestCase):
 
     def setUp(self):
-        self.cache_manager = _BuildCacheManager()
+        self.cache_manager = BuildCacheManager()
         self.cache_manager.previous_cache = get_empty_build_cache(230)
         self.cache_manager.previous_cache['primary_documents']['input.md'] = {
             'output_file': 'output_OLD.html',
@@ -128,7 +129,7 @@ class BuildCacheRecordingTest(unittest.TestCase):
 class BuildCacheDependencyTest(unittest.TestCase):
 
     def setUp(self):
-        self.cache_manager = _BuildCacheManager()
+        self.cache_manager = BuildCacheManager()
         self.cache_manager.previous_cache = get_empty_build_cache(230)
         self.cache_manager.current_cache = get_empty_build_cache(230)
 
@@ -218,7 +219,7 @@ class BuildCacheDependencyTest(unittest.TestCase):
 class BuildCacheFinalizationTest(unittest.TestCase):
 
     def setUp(self):
-        self.cache_manager = _BuildCacheManager()
+        self.cache_manager = BuildCacheManager()
         self._temp_dir = tempfile.TemporaryDirectory()
         self.temp_dir = self._temp_dir.name
         self.cache_file = Path(self.temp_dir).joinpath('test_cache.json')
@@ -281,7 +282,7 @@ class BuildCacheFinalizationTest(unittest.TestCase):
 class BuildCacheIntegrationTest(unittest.TestCase):
 
     def test_full_cache_workflow(self):
-        cache_manager = _BuildCacheManager()
+        cache_manager = BuildCacheManager()
 
         with tempfile.TemporaryDirectory() as tmp_dir:
             tmp_dir_path = Path(tmp_dir)
@@ -306,6 +307,33 @@ class BuildCacheIntegrationTest(unittest.TestCase):
             primary_doc = final_cache['primary_documents']['doc1.md']
             self.assertIn('derived_documents', primary_doc)
             self.assertIn('my_code.html', primary_doc['derived_documents'])
+
+
+class BuildCacheDamagedFileTest(unittest.TestCase):
+
+    def setUp(self):
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.temp_dir = Path(self._temp_dir.name)
+        self.arg_file = write_text_file(self.temp_dir.joinpath('args.json'), '{}')
+        self.cache_path = self.temp_dir.joinpath('build_cache.json')
+        self.cache_file = str(self.cache_path).replace('\\', '/')
+
+    def tearDown(self):
+        self._temp_dir.cleanup()
+
+    def test_unreadable_build_cache_stops_the_run(self):
+        write_damaged_cache(self.cache_path)
+        with self.assertRaises(CacheFileProcessingError) as context:
+            BuildCacheManager().load_build_cache(self.cache_file, self.arg_file)
+        assert_cache_file_processing_error(self, context.exception, self.cache_file,
+                                           'JSONDecodeError: ')
+
+    def test_unreadable_build_cache_is_ignored_when_asked(self):
+        write_text_file(self.cache_path, '{"arg_file_mtime": ')
+        cache_manager = BuildCacheManager()
+        cache_manager.load_build_cache(self.cache_file, self.arg_file, ignore_damaged=True)
+        self.assertEqual(cache_manager.previous_cache['primary_documents'], {})
+        self.assertTrue(cache_manager.get_force_all([]))
 
 
 if __name__ == '__main__':
